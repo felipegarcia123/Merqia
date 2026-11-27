@@ -1,0 +1,105 @@
+name: comprefacil-demo
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: comprefacil_demo
+      POSTGRES_USER: demo_admin
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?Set DEMO_DB_PASSWORD in .env.demo}
+    volumes:
+      - demo_db_data:/var/lib/postgresql/data
+    networks: [demo_net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U demo_admin -d comprefacil_demo"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  bootstrap:
+    image: comprefacil-demo-api:139ac00
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command: ["sh", "-c", "alembic -c /workspace/database/alembic.ini upgrade head && python /workspace/demo/seed.py"]
+    environment:
+      COMPREFACIL_DEMO_BOOTSTRAP: "1"
+      PYTHONPATH: /workspace/apps/api
+      DATABASE_URL: postgresql+psycopg://demo_admin:${DEMO_DB_PASSWORD}@db:5432/comprefacil_demo
+      DEMO_ACTOR_USER_ID: ${DEMO_ACTOR_USER_ID:?Set DEMO_ACTOR_USER_ID in .env.demo}
+      DEMO_READ_PASSWORD: ${DEMO_READ_PASSWORD:?Set DEMO_READ_PASSWORD in .env.demo}
+      DEMO_WRITER_PASSWORD: ${DEMO_WRITER_PASSWORD:?Set DEMO_WRITER_PASSWORD in .env.demo}
+      ALEGRA_ENABLED: "false"
+      RECEIPT_AI_VISION_ENABLED: "false"
+      RECEIPT_AI_WRITE_ENABLED: "false"
+    volumes:
+      - ./demo/seed.py:/workspace/demo/seed.py:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [demo_net]
+    restart: "no"
+
+  api:
+    image: comprefacil-demo-api:139ac00
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://demo_admin:${DEMO_DB_PASSWORD}@db:5432/comprefacil_demo
+      CORS_ORIGINS: http://localhost:3001
+      BUSINESS_AGENT_ENABLED: "true"
+      BUSINESS_AGENT_ACCESS_TOKEN: ${DEMO_AGENT_TOKEN:?Set DEMO_AGENT_TOKEN in .env.demo}
+      BUSINESS_AGENT_DATABASE_URL: postgresql+psycopg://demo_read:${DEMO_READ_PASSWORD}@db:5432/comprefacil_demo
+      BUSINESS_AGENT_OPENAI_API_KEY: ${DEMO_OPENAI_API_KEY:?Set DEMO_OPENAI_API_KEY in .env.demo}
+      BUSINESS_AGENT_MODEL: gpt-5.4-mini
+      BUSINESS_AGENT_MAX_TURNS: "3"
+      BUSINESS_AGENT_MAX_TOOL_CALLS: "5"
+      BUSINESS_AGENT_MAX_OUTPUT_TOKENS: "400"
+      BUSINESS_AGENT_MAX_TOTAL_TOKENS: "4000"
+      BUSINESS_AGENT_TIMEOUT_SECONDS: "20"
+      BUSINESS_NOTIFICATIONS_ENABLED: "true"
+      BUSINESS_NOTIFICATIONS_BUSINESS_ID: comprefacil-demo
+      BUSINESS_NOTIFICATIONS_ACTORS_JSON: '[{"id":"demo-merchant","business_id":"comprefacil-demo","user_id":"${DEMO_ACTOR_USER_ID}","api_token":"${DEMO_ACTOR_TOKEN}"}]'
+      BUSINESS_NOTIFICATIONS_DATABASE_URL: postgresql+psycopg://demo_writer:${DEMO_WRITER_PASSWORD}@db:5432/comprefacil_demo
+      BUSINESS_NOTIFICATIONS_ACTION_SECRET: ${DEMO_ACTION_SECRET:?Set DEMO_ACTION_SECRET in .env.demo}
+      ALEGRA_ENABLED: "false"
+      ALEGRA_AUTO_ISSUE: "false"
+      ALEGRA_MANUAL_ISSUE_ENABLED: "false"
+      ALEGRA_CATALOG_CREATE_ENABLED: "false"
+      RECEIPT_AI_VISION_ENABLED: "false"
+      RECEIPT_AI_WRITE_ENABLED: "false"
+    ports:
+      - "127.0.0.1:8001:8000"
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    networks: [demo_net]
+
+  web:
+    image: comprefacil-demo-web:139ac00
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8001/api/v1
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8001/api/v1
+      BUSINESS_AI_UI_ENABLED: "true"
+      BUSINESS_AI_UI_ACCESS_CODE: ${DEMO_SHARED_CODE:?Set DEMO_SHARED_CODE in .env.demo}
+      BUSINESS_AI_SESSION_SECRET: ${DEMO_SESSION_SECRET:?Set DEMO_SESSION_SECRET in .env.demo}
+      BUSINESS_AGENT_ACCESS_TOKEN: ${DEMO_AGENT_TOKEN}
+      BUSINESS_AI_API_URL: http://api:8000/api/v1/agent/chat
+      BUSINESS_NOTIFICATIONS_ENABLED: "true"
+      BUSINESS_NOTIFICATIONS_BUSINESS_ID: comprefacil-demo
+      BUSINESS_NOTIFICATIONS_ACTORS_JSON: '[{"id":"demo-merchant","business_id":"comprefacil-demo","user_id":"${DEMO_ACTOR_USER_ID}","access_code":"${DEMO_USER_CODE}","api_token":"${DEMO_ACTOR_TOKEN}"}]'
+      BUSINESS_AI_NOTIFICATIONS_API_URL: http://api:8000/api/v1/notifications
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on:
+      - api
+    networks: [demo_net]
+
+networks:
+  demo_net: {}
+
+volumes:
+  demo_db_data: {}

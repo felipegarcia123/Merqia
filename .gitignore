@@ -24,5 +24,12 @@ database/products/*.csv
 test-results/
 playwright-report/
 
+# Private local historical demo configuration and commercial evidence
+docker-compose.demo-history.yml
+docker-compose.demo-history-stage.yml
+demo/README.md
+demo/staging/
+apps/web/tests/businessAi.dailyReport.demo.smoke.mjs
+
 # UI audit evidence (screenshots, local report) — kept out of version control
 ui-audit/

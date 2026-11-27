@@ -15,6 +15,7 @@ export const TOOL_LABELS: Record<string, string> = {
   get_inventory_summary: "Inventario",
   get_supplier_commitments: "Obligaciones con proveedores",
   get_purchase_agenda: "Agenda de compras",
+  get_daily_commercial_report: "Informe diario",
 };
 
 export function bogotaToday(now = new Date()): string {
@@ -37,10 +38,10 @@ export function isAgentReply(value: unknown): value is AgentReply {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
   const usage = item.usage as Record<string, unknown> | undefined;
-  return typeof item.answer === "string" && item.answer.length <= 2400
-    && Array.isArray(item.tools_used) && item.tools_used.length <= 7
+  return typeof item.answer === "string" && item.answer.length <= 6000
+    && Array.isArray(item.tools_used) && item.tools_used.length <= 8
     && item.tools_used.every(v => typeof v === "string" && v in TOOL_LABELS)
-    && Array.isArray(item.periods) && item.periods.length <= 7 && item.periods.every(v => {
+    && Array.isArray(item.periods) && item.periods.length <= 8 && item.periods.every(v => {
       if (!v || typeof v !== "object") return false;
       const p = v as Record<string, unknown>;
       return typeof p.date_from === "string" && /^\d{4}-\d{2}-\d{2}$/.test(p.date_from)

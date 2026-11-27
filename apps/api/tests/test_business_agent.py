@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 import pytest
@@ -18,8 +18,10 @@ from app.main import app
 from app.schemas.business_analytics import (AgendaItem, GrossProfit, InventorySummary,
     LowStock, ObligationDay, Period, ProductSales, PurchaseAgenda, SalesSummary,
     StockItem, SupplierObligations, TopProducts)
+from app.schemas.operations import DailyOperationsSummary, OutgoingSummary
 from app.services.business_agent import (AgentLimitError, AgentProviderError, TOOLS,
-                                         run_business_agent)
+                                         _limits, run_business_agent)
+from app.services.business_daily_report import build_daily_commercial_report
 from app.services.business_agent_conversations import AgentConversationStore, MAX_MESSAGES
 
 
@@ -92,6 +94,15 @@ class FakeAnalytics:
                 supplier_name="Proveedor sintetico", expected_delivery_date=as_of,
                 estimated_total=20, payment_terms="CREDIT", payment_due_date=as_of,
                 alert="DUE_SOON")])
+
+    def daily_operations(self, day):
+        self.calls.append("operations")
+        return DailyOperationsSummary(date_from=datetime(2026, 11, 24, tzinfo=timezone.utc),
+            date_to=datetime(2026, 11, 25, tzinfo=timezone.utc), session_status="CUSTOM",
+            sales_total=100, categories=[], outgoing=OutgoingSummary(expenses_total=0,
+                expenses_cash=0, expenses_electronic=0, expenses_other=0,
+                internal_consumption_cost=0, internal_consumption_estimated=0,
+                home_withdrawals=0, other_withdrawals=0))
 
 
 class ScriptedModel(Model):
@@ -229,7 +240,7 @@ def test_total_timeout_is_enforced(monkeypatch):
             await asyncio.sleep(0.05)
             return await super().get_response(*args, **kwargs)
 
-    monkeypatch.setattr("app.services.business_agent._limits", lambda: (4, 7, 600, 8000, 0.001))
+    monkeypatch.setattr("app.services.business_agent._limits", lambda **_: (4, 7, 600, 8000, 0.001))
     with pytest.raises(AgentLimitError):
         asyncio.run(run_business_agent("Consulta lenta", FakeAnalytics(),
                                       model_override=SlowModel(["Respuesta"])))
@@ -265,10 +276,111 @@ def test_endpoint_disabled_and_requires_bearer_and_key(monkeypatch):
         app.dependency_overrides.clear()
 
 
-def test_only_seven_read_tools_exposed():
+def test_only_eight_read_tools_exposed():
     assert {tool.name for tool in TOOLS} == {
         "get_sales_summary", "get_profit_summary", "get_top_products", "get_low_stock_products",
-        "get_inventory_summary", "get_supplier_commitments", "get_purchase_agenda"}
+        "get_inventory_summary", "get_supplier_commitments", "get_purchase_agenda",
+        "get_daily_commercial_report"}
+
+
+def test_detailed_daily_report_uses_colombian_date_and_zero_model_calls(monkeypatch):
+    monkeypatch.setattr(settings, "business_agent_detailed_reports_enabled", True)
+    data = FakeAnalytics()
+    model = ScriptedModel(["No se debe llamar al modelo"])
+    result = asyncio.run(run_business_agent("Quiero un informe detallado de este día. 18/10/2026",
+                                            data, model_override=model))
+    assert model.inputs == [] and result.usage.model_calls == 0
+    assert result.periods[0].date_from == date(2026, 10, 18)
+    assert result.periods[0].timezone == "America/Bogota"
+    assert data.calls == ["sales", "profit", "top", "operations"]
+    assert "## Ventas y devoluciones" in result.answer
+    assert "| Ganancia bruta |" in result.answer
+    assert "## Conclusiones" in result.answer
+
+
+def test_invalid_slash_date_and_missing_report_date_do_not_call_model(monkeypatch):
+    monkeypatch.setattr(settings, "business_agent_detailed_reports_enabled", True)
+    model = ScriptedModel(["No se debe llamar al modelo"])
+    invalid = asyncio.run(run_business_agent("Informe detallado del día 31/02/2026",
+                                              FakeAnalytics(), model_override=model))
+    missing = asyncio.run(run_business_agent("Quiero un informe detallado de este día",
+                                              FakeAnalytics(), model_override=model))
+    assert "fecha no es válida" in invalid.answer
+    assert "período" in missing.answer.lower()
+    assert model.inputs == []
+
+
+def test_daily_report_returns_verified_sections_if_later_read_fails():
+    class PartialAnalytics(FakeAnalytics):
+        def daily_operations(self, day):
+            raise RuntimeError("synthetic failure")
+    report = build_daily_commercial_report(PartialAnalytics(), DAY)
+    assert "Ventas completadas" in report.answer and "Ganancia bruta" in report.answer
+    assert any("parcial" in item.lower() for item in report.limitations)
+    assert report.usage.model_calls == 0
+
+
+def test_quick_and_detailed_budgets_are_distinct(monkeypatch):
+    monkeypatch.setattr(settings, "business_agent_max_turns", 3)
+    monkeypatch.setattr(settings, "business_agent_max_tool_calls", 5)
+    monkeypatch.setattr(settings, "business_agent_max_output_tokens", 400)
+    monkeypatch.setattr(settings, "business_agent_max_total_tokens", 4000)
+    monkeypatch.setattr(settings, "business_agent_timeout_seconds", 20)
+    assert _limits() == (3, 5, 400, 4000, 20)
+    assert _limits(detailed=True) == (5, 8, 700, 6500, 30)
+
+
+def test_detailed_period_report_uses_larger_simulated_tool_budget(monkeypatch):
+    monkeypatch.setattr(settings, "business_agent_detailed_reports_enabled", True)
+    monkeypatch.setattr(settings, "business_agent_max_tool_calls", 5)
+    model = ScriptedModel([[("get_sales_summary", period_args()),
+                            ("get_profit_summary", period_args()),
+                            ("get_top_products", period_args()),
+                            ("get_low_stock_products", {}),
+                            ("get_inventory_summary", {}),
+                            ("get_supplier_commitments", period_args())],
+                           "## Resumen\n| Indicador | Valor |\n| --- | ---: |\n| Ventas | 100 |"])
+    result = asyncio.run(run_business_agent(
+        "Informe detallado entre 2026-11-01 y 2026-11-24", FakeAnalytics(), model_override=model))
+    assert len(result.tools_used) == 6 and result.usage.model_calls == 2
+    assert "## Resumen" in result.answer
+
+
+def test_token_envelope_stops_before_another_simulated_model_call(monkeypatch):
+    monkeypatch.setattr(settings, "business_agent_max_total_tokens", 500)
+    model = ScriptedModel(["No debería ejecutarse"])
+    with pytest.raises(AgentLimitError) as error:
+        asyncio.run(run_business_agent("¿Cuánto vendimos el 18/10/2026?",
+                                       FakeAnalytics(), model_override=model))
+    assert error.value.reason == "tokens" and model.inputs == []
+
+
+def test_quick_slash_date_is_normalized_before_simulated_model_call():
+    model = ScriptedModel([[('get_sales_summary', {"date_from": "2026-10-18",
+                                                   "date_to": "2026-10-18"})], "Ventas: 100."])
+    result = asyncio.run(run_business_agent("¿Cuánto vendimos el 18/10/2026?",
+                                            FakeAnalytics(), model_override=model))
+    assert result.usage.model_calls == 2 and "2026-10-18" in str(model.inputs[0])
+
+
+def test_endpoint_reports_specific_limit_without_disclosing_question(monkeypatch):
+    monkeypatch.setattr(settings, "business_agent_enabled", True)
+    monkeypatch.setattr(settings, "business_agent_access_token", "t" * 32)
+    monkeypatch.setattr(settings, "business_agent_openai_api_key", "synthetic-key")
+    app.dependency_overrides[get_agent_source] = lambda: FakeAnalytics()
+    async def limited(question, analytics):
+        raise AgentLimitError("tools")
+    monkeypatch.setattr("app.api.business_agent.run_business_agent", limited)
+    try:
+        response = TestClient(app).post("/api/v1/agent/chat",
+            headers={"Authorization": "Bearer " + "t" * 32},
+            json={"question": "Consulta de prueba"})
+        assert response.status_code == 429
+        assert response.json()["detail"]["code"] == "tools"
+        assert "consultas analíticas" in response.json()["detail"]["message"]
+        assert "Consulta de prueba" not in response.text
+    finally:
+        app.dependency_overrides.clear()
 
 
 def test_follow_up_uses_prior_answer_and_requeries_tools():

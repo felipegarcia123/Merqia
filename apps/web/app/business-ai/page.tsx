@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, ArrowRight, Bell, CalendarClock, CircleCheck, CircleHelp, LockKeyhole, LogOut, Plus, RotateCw, Send, Sparkles, X } from "lucide-react";
 import { ConfirmDialog, TouchButton } from "@/components/ui";
+import { BusinessAiAnswer } from "@/components/BusinessAiAnswer";
 import { AgentReply, bogotaToday, isAgentReply, suggestedQuestions, TOOL_LABELS } from "@/lib/businessAi";
 import { ALERT_LABELS, attentionAnswer, isAttentionQuestion, isNotificationCenter,
   isReminderRequest, NotificationCenter, PersonalReminder, PRIORITY_LABELS, reminderCommand,
@@ -330,7 +331,7 @@ export default function BusinessAiPage() {
             {messages.length === 0 && <div className="ai-empty"><Sparkles size={34} aria-hidden="true" /><h3>Una pregunta, una respuesta con respaldo</h3><p>Prueba una consulta rápida o escribe una pregunta sobre ventas, rentabilidad, inventario o compras.</p></div>}
             {messages.map(message => message.role === "user"
               ? <div key={message.id} className="ai-message ai-message--user"><span className="ai-message__who">Tú</span><p>{message.text}</p></div>
-              : <div key={message.id} className="ai-message ai-message--agent"><span className="ai-message__who"><Sparkles size={15} aria-hidden="true" />Comprefácil AI</span><p className="ai-message__answer">{message.reply.answer}</p>
+              : <div key={message.id} className="ai-message ai-message--agent"><span className="ai-message__who"><Sparkles size={15} aria-hidden="true" />Comprefácil AI</span><BusinessAiAnswer answer={message.reply.answer} />
                 {message.reply.tools_used.length > 0 && <div className="ai-message__sources"><strong>Consultó</strong> {Array.from(new Set(message.reply.tools_used)).map(name => TOOL_LABELS[name]).join(" · ")}</div>}
                 {message.reply.periods.length > 0 && <div className="ai-message__sources"><strong>Período</strong> {message.reply.periods.map(p => `${p.date_from} a ${p.date_to} (${p.timezone})`).join(" · ")}</div>}
                 {message.reply.limitations.length > 0 && <div className="ai-message__limits"><strong>Limitaciones de los datos</strong><ul>{message.reply.limitations.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul></div>}

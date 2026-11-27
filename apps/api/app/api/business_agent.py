@@ -1,6 +1,7 @@
 """Experimental, authenticated channel-independent conversation endpoint."""
 
 from hmac import compare_digest
+import logging
 import re
 
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -17,6 +18,14 @@ from app.services.business_analytics import BusinessAnalyticsSource, PosBusiness
 
 
 router = APIRouter(prefix="/agent", tags=["experimental-business-agent"])
+logger = logging.getLogger(__name__)
+LIMIT_MESSAGES = {
+    "turns": "El agente alcanzó el máximo de turnos del modelo. Divide el informe en partes.",
+    "tools": "El agente alcanzó el máximo de consultas analíticas. Acota los indicadores solicitados.",
+    "tokens": "La consulta alcanzó el presupuesto de tokens. Reduce el contexto o inicia una conversación nueva.",
+    "timeout": "La consulta tardó más que el tiempo permitido. Prueba un período más corto.",
+    "history": "El contexto conversacional es demasiado largo. Inicia una conversación nueva.",
+}
 
 
 def require_agent_auth(authorization: str | None = Header(default=None)) -> None:
@@ -96,8 +105,12 @@ async def chat(body: BusinessAgentRequest,
                                            body.question.strip(), analytics)
         return await run_business_agent(body.question.strip(), analytics)
     except AgentLimitError as exc:
-        raise HTTPException(429, "La consulta excedio los limites del agente") from exc
+        logger.info("business_agent_limit reason=%s", exc.reason)
+        raise HTTPException(429, {"code": exc.reason,
+            "message": LIMIT_MESSAGES.get(exc.reason, "La consulta alcanzó un límite de ejecución.")}) from exc
     except AgentProviderError as exc:
         raise HTTPException(502, "El proveedor de IA no esta disponible") from exc
     except RuntimeError as exc:
-        raise HTTPException(429, "Demasiadas conversaciones activas") from exc
+        logger.info("business_agent_limit reason=capacity")
+        raise HTTPException(429, {"code": "capacity",
+            "message": "Hay demasiadas conversaciones activas. Intenta nuevamente en unos minutos."}) from exc

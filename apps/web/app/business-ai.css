@@ -67,9 +67,20 @@
 .ai-empty p { margin: 0; line-height: 1.45; }
 .ai-message { max-width: min(85%, 690px); padding: var(--sp-4); border-radius: var(--radius-panel); border: 2px solid var(--color-line); background: var(--color-paper); overflow-wrap: anywhere; }
 .ai-message--user { align-self: flex-end; background: var(--color-informes-tint); border-color: var(--color-informes-deep); }
-.ai-message--agent { align-self: flex-start; background: var(--color-surface); }
+.ai-message--agent { align-self: flex-start; max-width: min(96%, 920px); background: var(--color-surface); }
 .ai-message__who { display: flex; align-items: center; gap: 5px; margin-bottom: var(--sp-2); color: var(--color-informes-deep); font-size: var(--text-micro); font-weight: 800; }
 .ai-message p { margin: 0; line-height: 1.45; white-space: pre-wrap; }
+.ai-message__answer { display: grid; gap: var(--sp-3); line-height: 1.45; }
+.ai-message__answer :is(h3, h4, h5) { margin: var(--sp-2) 0 0; color: var(--color-ink); font-family: var(--font-display); line-height: 1.2; }
+.ai-message__answer h3 { font-size: var(--text-subtitle); }
+.ai-message__answer h4 { font-size: 1.1rem; }
+.ai-message__answer h5 { font-size: 1rem; }
+.ai-message__answer ul { margin: 0; padding-left: 1.3rem; }
+.ai-message__table-wrap { max-width: 100%; overflow-x: auto; border: 1px solid var(--color-line); border-radius: var(--radius-input); }
+.ai-message__table-wrap table { width: 100%; border-collapse: collapse; min-width: 360px; font-variant-numeric: tabular-nums; }
+.ai-message__table-wrap th, .ai-message__table-wrap td { padding: 8px 10px; border-bottom: 1px solid var(--color-line); text-align: left; vertical-align: top; }
+.ai-message__table-wrap th { background: var(--color-paper); font-weight: 800; }
+.ai-message__table-wrap tr:last-child td { border-bottom: 0; }
 .ai-message__sources { margin-top: var(--sp-3); padding-top: var(--sp-2); border-top: 1px solid var(--color-line); font-size: var(--text-micro); color: var(--color-ink-muted); }
 .ai-message__sources strong { color: var(--color-ink); }
 .ai-message__limits { margin-top: var(--sp-3); padding: var(--sp-3); border-radius: var(--radius-input); background: var(--color-warning-tint); color: var(--color-ink); font-size: var(--text-micro); }

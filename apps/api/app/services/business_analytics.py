@@ -18,8 +18,10 @@ from app.models import (InventoryMovement, Product, Purchase, Sale, SaleExchange
 from app.schemas.business_analytics import (AgendaItem, GrossProfit, InventorySummary,
     LowStock, ObligationDay, Period, ProductSales, PurchaseAgenda, SalesSummary,
     StockItem, SupplierObligations, TopProducts)
+from app.schemas.operations import DailyOperationsSummary
 from app.services.inventory import stock_subquery
 from app.services.inventory_valuation import compute_valuation
+from app.services.operations import daily_summary
 from app.services.post_sale import returns_summary
 from app.services.pricing import gross_margin_percent
 from app.services.purchases import purchase_agenda, purchase_commitments
@@ -41,6 +43,7 @@ class BusinessAnalyticsSource(Protocol):
     def inventory_summary(self) -> InventorySummary: ...
     def supplier_obligations(self, date_from: date, date_to: date) -> SupplierObligations: ...
     def purchase_agenda(self, as_of: date, horizon_days: int = 30) -> PurchaseAgenda: ...
+    def daily_operations(self, day: date) -> DailyOperationsSummary: ...
 
 
 def _period(date_from: date, date_to: date) -> tuple[Period, datetime, datetime]:
@@ -55,6 +58,10 @@ def _period(date_from: date, date_to: date) -> tuple[Period, datetime, datetime]
 class PosBusinessAnalytics:
     def __init__(self, db: Session):
         self.db = db
+
+    def daily_operations(self, day: date) -> DailyOperationsSummary:
+        _, start, end = _period(day, day)
+        return daily_summary(self.db, start, end)
 
     def sales_summary(self, date_from: date, date_to: date) -> SalesSummary:
         period, start, end = _period(date_from, date_to)

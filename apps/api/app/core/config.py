@@ -28,6 +28,13 @@ class Settings(BaseSettings):
     business_agent_max_output_tokens: int = 600
     business_agent_max_total_tokens: int = 8000
     business_agent_timeout_seconds: int = 25
+    # Opt-in detailed reports; the operational deployment keeps its existing defaults.
+    business_agent_detailed_reports_enabled: bool = False
+    business_agent_report_max_turns: int = 5
+    business_agent_report_max_tool_calls: int = 8
+    business_agent_report_max_output_tokens: int = 700
+    business_agent_report_max_total_tokens: int = 6500
+    business_agent_report_timeout_seconds: int = 30
     # Separate, opt-in reminder writer. Actor tokens are mapped server-side to
     # one business and one user; the AI read-only bearer never authorizes writes.
     business_notifications_enabled: bool = False

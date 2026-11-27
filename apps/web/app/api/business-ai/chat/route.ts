@@ -19,13 +19,17 @@ export async function POST(request: NextRequest) {
   }
   try {
     const upstream = await fetch(config.backendUrl, {
-      method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(35000),
+      method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(45000),
       headers: { "Authorization": `Bearer ${config.backendToken}`, "Content-Type": "application/json",
         "X-Conversation-Session": conversationSession(cookie!, config.sessionSecret) },
       body: JSON.stringify({ question: question.trim() }),
     });
     if (!upstream.ok) {
-      const message = upstream.status === 429 ? "La consulta excedió los límites. Intenta una pregunta más concreta."
+      const failure: unknown = await upstream.json().catch(() => null);
+      const detail = failure && typeof failure === "object" && "detail" in failure ? failure.detail : null;
+      const specific = detail && typeof detail === "object" && "message" in detail
+        && typeof detail.message === "string" ? detail.message : null;
+      const message = upstream.status === 429 ? specific || "La consulta alcanzó un límite de ejecución."
         : upstream.status === 401 || upstream.status === 503 ? "Comprefácil AI no está configurado para responder ahora."
         : "No se pudo completar la consulta. Intenta nuevamente.";
       return NextResponse.json({ error: message }, { status: upstream.status === 429 ? 429 : 502, headers: noStoreHeaders });
@@ -35,7 +39,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ answer: answer.answer, tools_used: answer.tools_used,
       periods: answer.periods, limitations: answer.limitations, usage: answer.usage,
       duration_ms: answer.duration_ms }, { headers: noStoreHeaders });
-  } catch {
-    return NextResponse.json({ error: "No se pudo conectar con Comprefácil AI. Intenta nuevamente." }, { status: 502, headers: noStoreHeaders });
+  } catch (error) {
+    const timeout = error instanceof Error && error.name === "TimeoutError";
+    return NextResponse.json({ error: timeout
+      ? "La consulta tardó más de 45 segundos. Prueba un período más corto."
+      : "No se pudo conectar con Comprefácil AI. Intenta nuevamente." },
+      { status: timeout ? 504 : 502, headers: noStoreHeaders });
   }
 }
