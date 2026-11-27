@@ -35,6 +35,16 @@ class Settings(BaseSettings):
     business_agent_report_max_output_tokens: int = 700
     business_agent_report_max_total_tokens: int = 6500
     business_agent_report_timeout_seconds: int = 30
+    # Optional local ledger shared by web and WhatsApp. OFF until a trusted
+    # business/user identity and dedicated volume are configured.
+    business_agent_shared_quota_enabled: bool = False
+    business_agent_business_id: str = ""
+    business_agent_allowed_users_json: str = "[]"
+    business_agent_quota_db_path: str = ""
+    business_agent_user_daily_requests: int = 30
+    business_agent_business_daily_requests: int = 100
+    business_agent_user_daily_tokens: int = 120000
+    business_agent_business_daily_tokens: int = 400000
     # Separate, opt-in reminder writer. Actor tokens are mapped server-side to
     # one business and one user; the AI read-only bearer never authorizes writes.
     business_notifications_enabled: bool = False

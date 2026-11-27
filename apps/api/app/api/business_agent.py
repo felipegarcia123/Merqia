@@ -1,8 +1,10 @@
 """Experimental, authenticated channel-independent conversation endpoint."""
 
 from hmac import compare_digest
+import json
 import logging
 import re
+import sqlite3
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy import create_engine, text
@@ -12,9 +14,10 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.schemas.business_agent import BusinessAgentRequest, BusinessAgentResponse
 from app.services.business_agent import (AgentLimitError, AgentProviderError,
-                                         run_business_agent)
+                                         reservation_tokens, run_business_agent)
 from app.services.business_agent_conversations import conversations
 from app.services.business_analytics import BusinessAnalyticsSource, PosBusinessAnalytics
+from app.services.business_channel_access import QuotaExceeded, SharedQuota, verify_identity
 
 
 router = APIRouter(prefix="/agent", tags=["experimental-business-agent"])
@@ -93,17 +96,52 @@ def get_agent_source(_: None = Depends(require_agent_auth)):
 async def chat(body: BusinessAgentRequest,
                _: None = Depends(require_agent_auth),
                analytics: BusinessAnalyticsSource = Depends(get_agent_source),
-               x_conversation_session: str | None = Header(default=None)):
+               x_conversation_session: str | None = Header(default=None),
+               x_agent_identity: str | None = Header(default=None)):
     if not settings.business_agent_openai_api_key and not (
             settings.business_agent_use_receipt_ai_key and settings.receipt_ai_openai_api_key):
         raise HTTPException(503, "Modelo no configurado")
+    if x_conversation_session is not None and not re.fullmatch(r"[a-f0-9]{64}", x_conversation_session):
+        raise HTTPException(400, "Sesion de conversacion invalida")
+    identity = None
+    quota = None
+    reservation = None
+    if settings.business_agent_shared_quota_enabled:
+        try:
+            allowed = json.loads(settings.business_agent_allowed_users_json)
+            if (not isinstance(allowed, list) or len(allowed) > 100
+                    or not all(isinstance(user, str) and user != "*" for user in allowed)
+                    or not settings.business_agent_business_id or not settings.business_agent_quota_db_path):
+                raise ValueError("Invalid channel configuration")
+            identity = verify_identity(x_agent_identity, settings.business_agent_access_token,
+                settings.business_agent_business_id, set(allowed))
+            if identity is None:
+                raise HTTPException(403, "Identidad del canal no autorizada")
+            if x_conversation_session is None:
+                raise HTTPException(400, "Sesion de conversacion requerida")
+            quota = SharedQuota(settings.business_agent_quota_db_path)
+            reservation = quota.reserve(identity, reservation_tokens(body.question),
+                user_requests=settings.business_agent_user_daily_requests,
+                business_requests=settings.business_agent_business_daily_requests,
+                user_tokens=settings.business_agent_user_daily_tokens,
+                business_tokens=settings.business_agent_business_daily_tokens)
+        except QuotaExceeded as exc:
+            message = ("Límite diario de consultas alcanzado para este usuario o negocio."
+                       if exc.kind == "requests" else
+                       "Presupuesto diario de tokens alcanzado para este usuario o negocio.")
+            raise HTTPException(429, {"code": "daily_" + exc.kind, "message": message}) from exc
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            raise HTTPException(503, "Control de canales no configurado") from exc
     try:
         if x_conversation_session is not None:
-            if not re.fullmatch(r"[a-f0-9]{64}", x_conversation_session):
-                raise HTTPException(400, "Sesion de conversacion invalida")
-            return await conversations.run("comprefacil_pos", x_conversation_session,
-                                           body.question.strip(), analytics)
-        return await run_business_agent(body.question.strip(), analytics)
+            result = await conversations.run(
+                f"{identity.business_id}:{identity.user_id}" if identity else "comprefacil_pos",
+                x_conversation_session, body.question.strip(), analytics)
+        else:
+            result = await run_business_agent(body.question.strip(), analytics)
+        if identity and quota and reservation:
+            quota.settle(identity, reservation, result.usage.total_tokens)
+        return result
     except AgentLimitError as exc:
         logger.info("business_agent_limit reason=%s", exc.reason)
         raise HTTPException(429, {"code": exc.reason,

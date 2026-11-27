@@ -8,7 +8,7 @@ export function GET(request: NextRequest) {
   const cookie = request.cookies.get(AI_COOKIE)?.value;
   return NextResponse.json({ enabled: config.enabled, authenticated: config.enabled
     && validAiSession(cookie, config.sessionSecret),
-    notifications_enabled: !!aiActorForSession(cookie, config) }, { headers: noStoreHeaders });
+    notifications_enabled: config.notificationsEnabled && !!aiActorForSession(cookie, config) }, { headers: noStoreHeaders });
 }
 
 export async function POST(request: NextRequest) {
@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
   if (typeof code !== "string" || code.length > 200 || (!actor && !safeEqual(code, config.code))) {
     return NextResponse.json({ error: "Código de acceso incorrecto." }, { status: 401, headers: noStoreHeaders });
   }
-  const response = NextResponse.json({ authenticated: true, notifications_enabled: !!actor }, { headers: noStoreHeaders });
+  const response = NextResponse.json({ authenticated: true, notifications_enabled: config.notificationsEnabled && !!actor }, { headers: noStoreHeaders });
   response.cookies.set(AI_COOKIE, createAiSession(config.sessionSecret, Date.now(), actor?.id), {
     httpOnly: true, sameSite: "strict",
     secure: process.env.NODE_ENV === "production" || request.nextUrl.protocol === "https:",
@@ -39,7 +39,7 @@ export function PATCH(request: NextRequest) {
     return NextResponse.json({ error: "La sesión terminó. Ingresa de nuevo." }, { status: 401, headers: noStoreHeaders });
   }
   const actor = aiActorForSession(cookie, config);
-  const response = NextResponse.json({ reset: true, notifications_enabled: !!actor }, { headers: noStoreHeaders });
+  const response = NextResponse.json({ reset: true, notifications_enabled: config.notificationsEnabled && !!actor }, { headers: noStoreHeaders });
   response.cookies.set(AI_COOKIE, createAiSession(config.sessionSecret, Date.now(), actor?.id), {
     httpOnly: true, sameSite: "strict",
     secure: process.env.NODE_ENV === "production" || request.nextUrl.protocol === "https:",

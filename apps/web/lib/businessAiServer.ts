@@ -7,9 +7,9 @@ export const AI_COOKIE = "cf_ai_session";
 const SESSION_SECONDS = 60 * 60 * 8;
 export type AiActor = { id: string; business_id: string; user_id: string; access_code: string; api_token: string };
 
-function notificationActors(businessId: string): AiActor[] {
+function notificationActors(businessId: string, raw: string): AiActor[] {
   try {
-    const values: unknown = JSON.parse(process.env.BUSINESS_NOTIFICATIONS_ACTORS_JSON ?? "[]");
+    const values: unknown = JSON.parse(raw);
     if (!Array.isArray(values) || values.length > 100) return [];
     const actors = values.filter((item): item is AiActor => {
       if (!item || typeof item !== "object") return false;
@@ -32,14 +32,19 @@ export function aiConfig() {
   const backendToken = process.env.BUSINESS_AGENT_ACCESS_TOKEN ?? "";
   const backendUrl = process.env.BUSINESS_AI_API_URL ?? "";
   const notificationsUrl = process.env.BUSINESS_AI_NOTIFICATIONS_API_URL ?? "";
-  const actors = notificationActors(process.env.BUSINESS_NOTIFICATIONS_BUSINESS_ID ?? "");
+  const actorBusinessId = process.env.BUSINESS_AGENT_BUSINESS_ID
+    ?? process.env.BUSINESS_NOTIFICATIONS_BUSINESS_ID ?? "";
+  const actors = notificationActors(actorBusinessId,
+    process.env.BUSINESS_AI_ACTORS_JSON ?? process.env.BUSINESS_NOTIFICATIONS_ACTORS_JSON ?? "[]");
   return {
     enabled: process.env.BUSINESS_AI_UI_ENABLED === "true"
       && code.length >= 32 && sessionSecret.length >= 32 && backendToken.length >= 32
       && /^https?:\/\//.test(backendUrl),
     code, sessionSecret, backendToken, backendUrl,
+    sharedQuotaEnabled: process.env.BUSINESS_AGENT_SHARED_QUOTA_ENABLED === "true",
     notificationsEnabled: process.env.BUSINESS_NOTIFICATIONS_ENABLED === "true"
       && !!process.env.BUSINESS_NOTIFICATIONS_BUSINESS_ID
+      && actorBusinessId === process.env.BUSINESS_NOTIFICATIONS_BUSINESS_ID
       && /^https?:\/\//.test(notificationsUrl) && actors.length > 0,
     notificationsUrl, actors,
   };
@@ -76,18 +81,23 @@ export function validAiSession(cookie: string | undefined, secret: string, now =
 }
 
 export function aiActorForSession(cookie: string | undefined, config: ReturnType<typeof aiConfig>): AiActor | null {
-  if (!config.notificationsEnabled || !validAiSession(cookie, config.sessionSecret) || !cookie?.startsWith("v3.")) return null;
+  if (!validAiSession(cookie, config.sessionSecret) || !cookie?.startsWith("v3.")) return null;
   const actorId = cookie.split(".")[3];
   return config.actors.find(item => item.id === actorId) ?? null;
 }
 
 export function aiActorForCode(code: string, config: ReturnType<typeof aiConfig>): AiActor | null {
-  if (!config.notificationsEnabled) return null;
   return config.actors.find(actor => safeEqual(code, actor.access_code)) ?? null;
 }
 
 export function conversationSession(cookie: string, secret: string): string {
   return createHmac("sha256", secret).update(`conversation.${cookie}`).digest("hex");
+}
+
+export function channelIdentity(actor: AiActor, backendToken: string, now = Date.now()): string {
+  const payload = Buffer.from(JSON.stringify({ business_id: actor.business_id, user_id: actor.user_id,
+    channel: "web", expires: Math.floor(now / 1000) + 300 })).toString("base64url");
+  return `${payload}.${createHmac("sha256", backendToken).update(payload).digest("hex")}`;
 }
 
 export function sameOrigin(request: NextRequest): boolean {

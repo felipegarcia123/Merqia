@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAgentReply } from "@/lib/businessAi";
-import { AI_COOKIE, aiConfig, conversationSession, noStoreHeaders, sameOrigin, validAiSession } from "@/lib/businessAiServer";
+import { AI_COOKIE, aiActorForSession, aiConfig, channelIdentity, conversationSession, noStoreHeaders, sameOrigin, validAiSession } from "@/lib/businessAiServer";
 
 export const runtime = "nodejs";
 
@@ -12,6 +12,11 @@ export async function POST(request: NextRequest) {
   if (!validAiSession(cookie, config.sessionSecret)) {
     return NextResponse.json({ error: "La sesión de Comprefácil AI terminó. Ingresa de nuevo." }, { status: 401, headers: noStoreHeaders });
   }
+  const actor = config.sharedQuotaEnabled ? aiActorForSession(cookie, config) : null;
+  if (config.sharedQuotaEnabled && !actor) {
+    return NextResponse.json({ error: "Ingresa con tu código personal para consultar el negocio." },
+      { status: 403, headers: noStoreHeaders });
+  }
   const body: unknown = await request.json().catch(() => null);
   const question = body && typeof body === "object" && "question" in body ? (body as { question: unknown }).question : null;
   if (typeof question !== "string" || question.trim().length < 3 || question.length > 600) {
@@ -21,7 +26,8 @@ export async function POST(request: NextRequest) {
     const upstream = await fetch(config.backendUrl, {
       method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(45000),
       headers: { "Authorization": `Bearer ${config.backendToken}`, "Content-Type": "application/json",
-        "X-Conversation-Session": conversationSession(cookie!, config.sessionSecret) },
+        "X-Conversation-Session": conversationSession(cookie!, config.sessionSecret),
+        ...(actor ? { "X-Agent-Identity": channelIdentity(actor, config.backendToken) } : {}) },
       body: JSON.stringify({ question: question.trim() }),
     });
     if (!upstream.ok) {

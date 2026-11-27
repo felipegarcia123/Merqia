@@ -1,0 +1,58 @@
+# COMP-S2-007: Comprefácil AI por WhatsApp Cloud API
+
+Integración base **apagada por defecto**. No se ha conectado a Meta ni se ha publicado un gateway. No conecta la base operativa o la demo histórica a Internet.
+
+## Flujo
+
+```text
+WhatsApp Cloud API --HTTPS/webhook firmado--> gateway externo
+                                           | SQLite cifrado: vínculos, cola y estados
+tienda: conector local --HTTPS saliente---->|
+tienda: conector local --> API /agent/chat --> agente y servicios analíticos de solo lectura
+tienda: Web -----------> API /agent/chat --> mismo agente y cuota compartida
+gateway externo --HTTPS saliente--> Graph Messages API
+```
+
+El gateway no tiene credenciales de PostgreSQL, de OpenAI ni acceso a la red del POS. Guarda números y contenido de preguntas/respuestas cifrados y usa HMAC para índices de números. El conector es la única pieza que consulta el agente local; solo inicia conexiones salientes. Cada negocio usa un `phone_number_id`, token y lista de usuarios permitidos distintos. El agente valida una identidad firmada por canal, negocio, usuario y vencimiento de 5 minutos. La cuota diaria se reserva atómicamente en un archivo SQLite local compartido por Web y WhatsApp, con día comercial `America/Bogota`. Los límites actuales por defecto, cuando se habilite esta cuota, son 30 consultas y 120 000 tokens por usuario, 100 consultas y 400 000 tokens por negocio; los límites por ejecución del agente se conservan. Los informes diarios deterministas reservan cero tokens del modelo.
+
+El contrato `ChannelResponse` permite bloques de texto, tabla, documento, imagen, gráfico y notificación. WhatsApp entrega hoy solo texto y tablas convertidas a texto; XLSX, CSV, PDF e imágenes quedan reservados para COMP-S2-008. Las preguntas comerciales y los recordatorios siguen usando el agente existente. Las escrituras analíticas continúan deshabilitadas y los recordatorios conservan su autorización separada.
+
+## Pasos en Meta for Developers, cuando se autorice una prueba real
+
+1. Registrar la cuenta en [Meta for Developers](https://developers.facebook.com/async/registration/). En [Mis apps](https://developers.facebook.com/apps), crear una app con el caso **Connect with customers through WhatsApp** y seleccionar o crear un portafolio empresarial.
+2. En **Customize use case → Connect on WhatsApp → API Setup**, asociar la cuenta de WhatsApp Business (WABA), elegir el número de prueba o agregar un número empresarial, y guardar el **WABA ID** y el **Phone Number ID**. En modo de desarrollo, agregar el celular del propietario como destinatario permitido para la prueba.
+3. En **Business Settings → System users**, crear un usuario del sistema, asignarle la app y la cuenta de WhatsApp Business y generar un token con los permisos `business_management`, `whatsapp_business_management` y `whatsapp_business_messaging`. Para una prueba breve puede usarse el token temporal, que expira; para continuidad usar el token del usuario del sistema. Guardarlo en un gestor de secretos.
+4. En **App Settings → Basic**, obtener el **App Secret**. Crear localmente secretos distintos para `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `WHATSAPP_HASH_SECRET`, `WHATSAPP_ENCRYPTION_KEY` (clave Fernet), `WHATSAPP_CONNECTOR_TOKEN`, `WHATSAPP_SESSION_SECRET` y los secretos ya existentes del agente. No ponerlos en Git, URL, logs ni argumentos de línea de comandos.
+5. Preparar un gateway externo con dominio y certificado TLS válido. Publicar **solo** `GET/POST https://<dominio>/webhooks/whatsapp`; proteger `/connector/*` mediante HTTPS, token por negocio y reglas de red cuando sea posible. Darle un volumen persistente exclusivo para `WHATSAPP_GATEWAY_DB_PATH` y copias de seguridad cifradas. Ejecutar la API `uvicorn comprefacil_gateway.app:app --host 0.0.0.0 --port 8080` y, por separado, `python -m comprefacil_gateway.worker`. Un único worker y una única instancia de gateway por archivo SQLite. No publicar el conector local, PostgreSQL, POS ni API operativa.
+6. En **WhatsApp → Configuration / Webhooks** de la app, configurar callback `https://<dominio>/webhooks/whatsapp` y el mismo verify token. Suscribirse al campo `messages` de la WABA. El GET valida el desafío y el POST exige `X-Hub-Signature-256` sobre el cuerpo original antes de procesar mensajes y estados.
+7. Activar el agente local sobre una base permitida de solo lectura y habilitar `BUSINESS_AGENT_SHARED_QUOTA_ENABLED=true` en **Web y API**, con `BUSINESS_AGENT_BUSINESS_ID`, `BUSINESS_AGENT_ALLOWED_USERS_JSON`, `BUSINESS_AGENT_QUOTA_DB_PATH` en volumen local persistente. Configurar `BUSINESS_AI_ACTORS_JSON` con identidades personales autorizadas si se habilita la cuota para Web. El acceso Web genérico deja de servir para chat cuando la cuota compartida está activa. El conector local debe tener el mismo `BUSINESS_AGENT_ACCESS_TOKEN` y `BUSINESS_AGENT_BUSINESS_ID`, `WHATSAPP_ALLOWED_USER_IDS_JSON`, URL HTTPS del gateway, su token propio, `WHATSAPP_SESSION_SECRET` y URL **local** de `/api/v1/agent/chat`. Las configuraciones de ejemplo están en `.env.example`.
+8. Con el conector configurado, el propietario genera un código de un solo uso desde su equipo: `python -m comprefacil_gateway.cli link --user-id <UUID autorizado>`. En 10 minutos envía `VINCULAR <código>` desde **su propio celular** al número de prueba o empresarial. El número por sí solo nunca autoriza el primer acceso. Para revocar: `python -m comprefacil_gateway.cli revoke --wa-id <número en formato internacional>`. El código se imprime localmente una sola vez y solo se almacena su hash en el gateway.
+9. Activar de forma explícita `WHATSAPP_GATEWAY_ENABLED=true`, `WHATSAPP_LOCAL_CONNECTOR_ENABLED=true` y ejecutar `python -m comprefacil_gateway.cli run`. Activar `WHATSAPP_META_SEND_ENABLED=true` **solo tras autorizar** la primera salida real. Enviar una pregunta desde el celular y comprobar el estado `sent/delivered/read` en el webhook. No usar Web o WhatsApp simultáneamente con una cuota distinta.
+
+La guía oficial de [inicio de Cloud API](https://developers.facebook.com/documentation/business-messaging/whatsapp/get-started/), [webhooks](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/) y [mensajes de servicio](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/send-messages/) determina el flujo de alta y la ventana de respuesta.
+
+## Variables y credenciales
+
+`.env.example` contiene nombres y marcadores, nunca claves. `WHATSAPP_GATEWAY_TENANTS_JSON` contiene un arreglo de objetos con `business_id`, `phone_number_id`, `connector_token`, `meta_access_token` y `allowed_user_ids`. Un negocio por número de Meta. `WHATSAPP_APP_SECRET` valida el webhook; `WHATSAPP_WEBHOOK_VERIFY_TOKEN` solo verifica el desafío GET y **no** sustituye la firma. `WHATSAPP_ENCRYPTION_KEY` es una clave Fernet generada con `Fernet.generate_key()` en un entorno seguro. La pérdida de esta clave impide leer la cola cifrada. Rotar claves exige planificar el recifrado de datos pendientes.
+
+Los archivos SQLite del gateway y de cuota deben residir en volúmenes separados, persistentes y respaldados, con permisos restringidos. La implementación inicial es **de una sola instancia** por archivo; escalar a varios nodos requiere mover cola y cuota a una base transaccional adecuada antes de hacerlo. No existe migración de PostgreSQL operativa para esta integración.
+
+## Desconexiones, errores y límites
+
+- Si la tienda se apaga, el gateway responde rápidamente al webhook y conserva mensajes cifrados. El conector los recoge al volver. Si ya transcurrió un margen conservador de 23 horas desde la recepción, no intenta enviar una respuesta fuera de la ventana de 24 horas. No hay plantilla de recontacto.
+- La combinación de ID de mensaje de Meta, transacción de cola y outbox único evita duplicar el encolado de webhooks y el envío confirmado de un mismo resultado. Una interrupción antes de completar un trabajo puede repetir el cálculo local y consumir más tokens; la cuota vuelve a contabilizar esa ejecución. Reintentos tras `429` o error de conexión confirmada tienen espera incremental y máximo cinco intentos. Un timeout, error 5xx o reinicio durante un envío dejan el estado `unknown` para revisión manual, porque reenviar podría duplicar la respuesta. Los estados de entrega se guardan sin retroceder de `delivered` a `sent`.
+- Se admiten mensajes entrantes de texto de hasta 600 caracteres; respuestas de texto hasta 4096 caracteres, abreviadas con aviso. No se envían alertas proactivas fuera de una conversación iniciada por el usuario. No hay plantillas ni adjuntos activos.
+- La cuota reserva el presupuesto máximo antes de llamar al LLM y devuelve tokens no usados al completar. Si una ejecución falla tras reservar, el presupuesto queda consumido de forma conservadora hasta el siguiente día comercial. Desactivar la cuota compartida deja el control de identidad y consumo de canales sin protección: no hacerlo en una prueba real.
+- Si el agente local falla tres veces, el conector envía una respuesta genérica dentro de la ventana permitida. Se debe supervisar `GET /connector/status`, que muestra recuentos por estado de las últimas 24 horas, incluidos `failed`, `unknown` y `expired`, sin contenido comercial. No registrar contenido de mensajes en logs.
+
+## Datos, costos y condiciones pendientes
+
+El gateway recibe el texto que el comerciante manda desde WhatsApp y la respuesta para entregarla; no almacena ni consulta la base completa. El conector transmite la pregunta al agente local. El proveedor LLM recibe los elementos autorizados por la configuración actual del agente, incluidos indicadores agregados cuando una consulta los exige; nunca se envían contraseñas ni datos fiscales. Antes de habilitar sobre historial real, confirmar que el propietario acepta ese flujo remoto y que la base local es la copia anonimizada prevista.
+
+Meta cobra por mensaje de servicio **entregado** según mercado del destinatario. Desde octubre de 2026, los primeros 1000 mensajes de servicio entregados por número empresarial al mes son gratuitos; a partir del 1001 se aplica la tarifa de Colombia para destinatarios `+57`, y se necesita método de pago para mantener la entrega. OpenAI y el hospedaje del gateway generan costos independientes. Comprobar la [tarifa vigente de Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/) al activarlo. Los mensajes libres solo son válidos dentro de las 24 horas posteriores al mensaje del usuario, y requieren consentimiento para recibir mensajes de la empresa. La [política de AI Providers](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/ai-providers/) se dirige a proveedores de asistentes de propósito general; este agente comercial específico parece distinto, pero corresponde verificar la clasificación y las condiciones aplicables de Meta antes de producción.
+
+La primera conversación real queda pendiente de: autorización para desplegar el gateway externo y utilizar Meta/OpenAI, cuenta y número habilitados en Meta, webhook HTTPS verificable, token del sistema, vinculación del celular, cuota compartida activada y conector local en ejecución. **Este ticket no realizó ese despliegue ni ninguna llamada real.**
+
+## Pruebas sin red
+
+`pytest -q apps/gateway/tests/test_gateway.py apps/api/tests/test_business_channel_access.py apps/api/tests/test_business_agent.py` usa webhooks firmados, Graph simulado, agente simulado y bases SQLite temporales. `npm run typecheck` y `npm run build` en `apps/web` validan la integración Web. No necesita Meta, OpenAI, PostgreSQL ni Docker operativo.

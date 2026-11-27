@@ -314,6 +314,18 @@ def _limits(*, detailed: bool = False) -> tuple[int, int, int, int, int]:
             max(5, min(settings.business_agent_timeout_seconds, 30)))
 
 
+def reservation_tokens(question: str) -> int:
+    """Conservative pre-call budget for the shared web/WhatsApp ledger."""
+    try:
+        normalized = _normalize_dates(question)
+        detailed = settings.business_agent_detailed_reports_enabled and bool(REPORT_WORD.search(_plain(normalized)))
+        if detailed and _daily_report_day(normalized) is not None:
+            return 0
+    except ValueError:
+        return 0
+    return _limits(detailed=detailed)[3]
+
+
 class BudgetHooks(RunHooks[AgentContext]):
     """Refuse another request if its conservative token envelope cannot fit."""
     def __init__(self, turns: int, output_tokens: int, total_tokens: int):
