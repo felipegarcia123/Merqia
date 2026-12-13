@@ -4,7 +4,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, ArrowRight, Bell, CalendarClock, CircleCheck, CircleHelp, LockKeyhole, LogOut, Plus, RotateCw, Send, Sparkles, X } from "lucide-react";
 import { ConfirmDialog, TouchButton } from "@/components/ui";
 import { BusinessAiAnswer } from "@/components/BusinessAiAnswer";
-import { AgentReply, bogotaToday, isAgentReply, suggestedQuestions, TOOL_LABELS } from "@/lib/businessAi";
+import { AgentReply, isAgentReply, suggestedQuestions, TOOL_LABELS } from "@/lib/businessAi";
 import { ALERT_LABELS, attentionAnswer, isAttentionQuestion, isNotificationCenter,
   isReminderRequest, NotificationCenter, PersonalReminder, PRIORITY_LABELS, reminderCommand,
   ReminderDraft } from "@/lib/businessNotifications";
@@ -13,6 +13,13 @@ type Access = "checking" | "locked" | "ready" | "disabled";
 type Message = { id: number; role: "user"; text: string } | { id: number; role: "agent"; reply: AgentReply };
 type PreparedAction = { action: "create"; draft: ReminderDraft; token: string }
   | { action: "complete" | "cancel"; reminder: PersonalReminder; token: string };
+const cop = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
+const decimal = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 2 });
+
+function evidenceValue(value: string, unit: string) {
+  if (unit === "COP") return cop.format(Number(value));
+  return `${decimal.format(Number(value))}${unit === "%" || unit === "×" ? unit : ` ${unit}`}`;
+}
 
 function localReply(answer: string): AgentReply {
   return { answer, tools_used: [], periods: [], limitations: [],
@@ -31,6 +38,8 @@ async function parseError(response: Response, fallback: string): Promise<string>
 
 export default function BusinessAiPage() {
   const [access, setAccess] = useState<Access>("checking");
+  const [demoMode, setDemoMode] = useState(false);
+  const [isHorizon, setIsHorizon] = useState(false);
   const [accessCode, setAccessCode] = useState("");
   const [accessError, setAccessError] = useState("");
   const [unlocking, setUnlocking] = useState(false);
@@ -39,7 +48,6 @@ export default function BusinessAiPage() {
   const [busy, setBusy] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [chatError, setChatError] = useState("");
-  const [today, setToday] = useState("");
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [center, setCenter] = useState<NotificationCenter | null>(null);
   const [centerLoading, setCenterLoading] = useState(false);
@@ -51,20 +59,31 @@ export default function BusinessAiPage() {
   const serial = useRef(0);
   const generation = useRef(0);
   const pending = useRef<AbortController | null>(null);
-  const end = useRef<HTMLDivElement | null>(null);
+  const historyPanel = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    setToday(bogotaToday());
     void fetch("/api/business-ai/session", { cache: "no-store", signal: controller.signal })
       .then(response => response.json())
-      .then(data => { setAccess(data.enabled ? data.authenticated ? "ready" : "locked" : "disabled");
+      .then(data => { setDemoMode(data.demo_mode === true);
+        setIsHorizon(data.scenario === "horizonte");
+        setAccess(data.enabled ? data.authenticated ? "ready" : "locked" : "disabled");
         setNotificationsEnabled(data.notifications_enabled === true); })
       .catch(() => { if (!controller.signal.aborted) setAccess("disabled"); });
     return () => { controller.abort(); pending.current?.abort(); };
   }, []);
 
-  useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, busy, chatError]);
+  useEffect(() => {
+    const panel = historyPanel.current;
+    if (!panel) return;
+    if (!busy && messages.at(-1)?.role === "agent") {
+      const replies = panel.querySelectorAll<HTMLElement>(".ai-message--agent");
+      const latest = replies.item(replies.length - 1);
+      if (latest) panel.scrollTop += latest.getBoundingClientRect().top - panel.getBoundingClientRect().top - 12;
+    } else {
+      panel.scrollTop = panel.scrollHeight;
+    }
+  }, [messages, busy, chatError]);
 
   const loadCenter = useCallback(async (): Promise<NotificationCenter> => {
     setCenterLoading(true);
@@ -189,7 +208,7 @@ export default function BusinessAiPage() {
         body: JSON.stringify({ question: clean }), signal: controller.signal, cache: "no-store",
       });
       if (!response.ok) {
-        if (response.status === 401) setAccess("locked");
+        if (response.status === 401 && !demoMode && !isHorizon) setAccess("locked");
         throw new Error(await parseError(response, "No se pudo completar la consulta."));
       }
       const reply: unknown = await response.json();
@@ -261,21 +280,21 @@ export default function BusinessAiPage() {
     finally { setActionBusy(false); }
   }
 
-  const suggestions = suggestedQuestions(today || "2026-11-25");
+  const suggestions = suggestedQuestions(isHorizon);
 
   return (
     <main className="ai-page">
       <div className="ai-heading">
-        <div className="ai-heading__identity"><span className="ai-heading__icon"><Sparkles size={28} aria-hidden="true" /></span><div><p className="ai-eyebrow">ASISTENTE EXPERIMENTAL</p><h1>Comprefácil AI</h1><p>Preguntas claras sobre los datos de tu negocio.</p></div></div>
+        <div className="ai-heading__identity"><span className="ai-heading__icon"><Sparkles size={28} aria-hidden="true" /></span><div><p className="ai-eyebrow">{isHorizon ? "ASESOR COMERCIAL · DATOS DE DEMOSTRACIÓN" : "ASISTENTE EXPERIMENTAL"}</p><h1>Compre Fácil AI</h1><p>{isHorizon ? "Diagnósticos basados en 60 días de datos de demostración." : "Preguntas claras sobre los datos de tu negocio."}</p></div></div>
         {access === "ready" && <div className="ai-heading__actions">
           <TouchButton variant="secondary" size="md" onClick={() => void newConversation()} disabled={resetting}><Plus size={20} aria-hidden="true" />Nueva conversación</TouchButton>
-          <TouchButton variant="ghost" size="md" onClick={() => void closeAccess()} disabled={resetting}><LogOut size={20} aria-hidden="true" />Cerrar acceso</TouchButton>
+          {!demoMode && !isHorizon && <TouchButton variant="ghost" size="md" onClick={() => void closeAccess()} disabled={resetting}><LogOut size={20} aria-hidden="true" />Cerrar acceso</TouchButton>}
         </div>}
       </div>
 
       {access === "checking" && <div className="ai-access" role="status">Verificando acceso a Comprefácil AI…</div>}
       {access === "disabled" && <div className="ai-access" role="status"><CircleHelp size={26} aria-hidden="true" /><h2>Comprefácil AI no está disponible</h2><p>La función experimental debe habilitarse en el servidor.</p></div>}
-      {access === "locked" && <section className="ai-access" aria-label="Acceso a Comprefácil AI">
+      {access === "locked" && !demoMode && <section className="ai-access" aria-label="Acceso a Comprefácil AI">
         <LockKeyhole size={30} aria-hidden="true" /><h2>Acceso experimental</h2>
         <p>Ingresa el código de acceso de esta interfaz. Es distinto de las credenciales del agente y no se guarda en el navegador.</p>
         <form onSubmit={unlock} className="ai-access__form"><label htmlFor="ai-code">Código de acceso</label><input id="ai-code" type="password" autoComplete="off" value={accessCode} onChange={e => setAccessCode(e.target.value)} minLength={32} maxLength={200} required />
@@ -286,9 +305,9 @@ export default function BusinessAiPage() {
       {access === "ready" && <div className="ai-workspace">
         <div className="ai-sidebar">
         <section className="ai-prompts" aria-label="Consultas rápidas">
-          <p className="ai-eyebrow">PARA EMPEZAR</p><h2>¿Qué quieres saber?</h2><p>Estas consultas usan la fecha comercial de Bogotá.</p>
+          <p className="ai-eyebrow">PARA EMPEZAR</p><h2>¿Qué quieres saber?</h2><p>{isHorizon ? "Las cifras proceden de la simulación y no describen al negocio original." : "Estas consultas usan la fecha comercial de Bogotá."}</p>
           <div className="ai-prompts__list">{suggestions.map(item => <button key={item.title} type="button" onClick={() => void send(item.question)} disabled={busy || resetting} className="ai-prompt"><span>{item.title}</span><small>{item.question}</small><ArrowRight size={18} aria-hidden="true" /></button>)}</div>
-          <p className="ai-prompts__note"><CircleHelp size={17} aria-hidden="true" />Puedes hacer preguntas de seguimiento. El contexto vence tras 30 minutos de inactividad. Al recargar, el historial visible desaparece aunque el contexto aún puede existir. Nueva conversación lo reinicia.</p>
+          <p className="ai-prompts__note"><CircleHelp size={17} aria-hidden="true" />Puedes hacer preguntas de seguimiento. El contexto vence tras 30 minutos de inactividad. Nueva conversación lo reinicia.</p>
         </section>
         {notificationsEnabled && <section className="ai-notifications" aria-label="Centro de notificaciones">
           <div className="ai-notifications__head"><div><p className="ai-eyebrow">ATENCIÓN COMERCIAL</p><h2><Bell size={21} aria-hidden="true" />Alertas y recordatorios</h2></div>
@@ -326,25 +345,27 @@ export default function BusinessAiPage() {
         </section>}
         </div>
         <section className="ai-chat" aria-label="Conversación">
-          <div className="ai-chat__top"><div><h2>Conversación</h2><p>Datos consultados mediante herramientas de solo lectura</p></div><span className="ai-chat__status">Experimental</span></div>
-          <div className="ai-chat__history" aria-live="polite" aria-relevant="additions">
+          <div className="ai-chat__top"><div><h2>Conversación</h2><p>Datos consultados mediante herramientas de solo lectura</p></div><span className="ai-chat__status">{isHorizon ? "Datos de demostración" : "Experimental"}</span></div>
+          <div className="ai-chat__history" ref={historyPanel} aria-live="polite" aria-relevant="additions">
             {messages.length === 0 && <div className="ai-empty"><Sparkles size={34} aria-hidden="true" /><h3>Una pregunta, una respuesta con respaldo</h3><p>Prueba una consulta rápida o escribe una pregunta sobre ventas, rentabilidad, inventario o compras.</p></div>}
             {messages.map(message => message.role === "user"
               ? <div key={message.id} className="ai-message ai-message--user"><span className="ai-message__who">Tú</span><p>{message.text}</p></div>
-              : <div key={message.id} className="ai-message ai-message--agent"><span className="ai-message__who"><Sparkles size={15} aria-hidden="true" />Comprefácil AI</span><BusinessAiAnswer answer={message.reply.answer} />
+              : <div key={message.id} className="ai-message ai-message--agent"><span className="ai-message__who"><Sparkles size={15} aria-hidden="true" />Comprefácil AI · {isHorizon ? message.reply.model_mode === "gpt-5.4-mini" ? "GPT-5.4-mini" : message.reply.model_mode === "local_fallback" ? "respaldo local" : "local" : "experimental"}</span><BusinessAiAnswer answer={message.reply.answer} />
+                {!!message.reply.indicators?.length && <div className="ai-evidence" aria-label="Indicadores calculados">{message.reply.indicators.map(item => <div key={`${item.label}-${item.unit}`}><span>{item.label}</span><strong>{evidenceValue(item.value, item.unit)}</strong></div>)}</div>}
+                {!!message.reply.insights?.length && <div className="ai-decisions"><h4>Acciones sustentadas</h4>{message.reply.insights.map(item => <details key={item.id}><summary><span>{item.priority === "high" ? "Prioridad alta" : item.priority === "medium" ? "Para revisar" : "Exploratorio"}</span><strong>{item.title}</strong></summary><div className="ai-decisions__body"><p>{item.recommendation}</p><ul>{item.evidence.map(entry => <li key={entry.label}>{entry.label}: <strong>{evidenceValue(entry.value, entry.unit)}</strong></li>)}</ul><small>Muestra: {item.sample_size} {item.sample_unit} · {item.date_from} a {item.date_to}</small><small>{item.methodology}</small>{item.impact_cop !== null && <small>{item.impact_label}: {cop.format(Number(item.impact_cop))}</small>}<small>{item.limitations}</small><small>{item.provenance}</small></div></details>)}</div>}
                 {message.reply.tools_used.length > 0 && <div className="ai-message__sources"><strong>Consultó</strong> {Array.from(new Set(message.reply.tools_used)).map(name => TOOL_LABELS[name]).join(" · ")}</div>}
                 {message.reply.periods.length > 0 && <div className="ai-message__sources"><strong>Período</strong> {message.reply.periods.map(p => `${p.date_from} a ${p.date_to} (${p.timezone})`).join(" · ")}</div>}
                 {message.reply.limitations.length > 0 && <div className="ai-message__limits"><strong>Limitaciones de los datos</strong><ul>{message.reply.limitations.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul></div>}
+                {!!message.reply.suggested_questions?.length && <div className="ai-followups"><strong>Preguntas para seguir</strong><div>{message.reply.suggested_questions.map(item => <button key={item} type="button" disabled={busy || resetting} onClick={() => void send(item)}>{item}</button>)}</div></div>}
               </div>)}
             {busy && <div className="ai-thinking" role="status"><span className="ai-thinking__dots" aria-hidden="true">•••</span>Consultando datos del negocio…</div>}
             {chatError && <div className="ai-error" role="alert"><AlertCircle size={18} aria-hidden="true" />{chatError}</div>}
-            <div ref={end} />
           </div>
           <form className="ai-composer" onSubmit={event => { event.preventDefault(); void send(question); }}>
             <label className="ui-sr-only" htmlFor="ai-question">Escribe tu pregunta</label>
             <textarea id="ai-question" placeholder="Pregunta sobre tu negocio…" rows={2} value={question} maxLength={600} onChange={event => setQuestion(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(question); } }} disabled={busy || resetting} />
             <TouchButton type="submit" iconOnly icon={Send} label="Enviar pregunta" disabled={busy || resetting || question.trim().length < 3} />
-            <p>Consultas y recordatorios con confirmación. No modifica ventas, inventario, caja ni compras.</p>
+            <p>{isHorizon ? "Cuando se usa GPT, sólo recibe la intención acotada y agregados sintéticos. El respaldo local queda identificado. No cambia las bases." : "Consultas y recordatorios con confirmación. No modifica ventas, inventario, caja ni compras."}</p>
           </form>
         </section>
       </div>}

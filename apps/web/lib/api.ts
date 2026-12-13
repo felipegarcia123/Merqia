@@ -1,5 +1,6 @@
-import { AuditListItem, AuditReport, AuditSection, PhysicalAudit, AppliedPrice, BlockedSales, CatalogSyncPage, CatalogSyncResult, CatalogSyncState, CatalogSyncStatus, PriorityPosProduct, CutoverReport, SalesCoverage, CardType, CatalogCoverage, CutoverReadiness, InvoiceDetail, InvoicePage, InvoicingMode, InvoicingScope, InvoicingSummary, UnmappedProductPage, InvoiceDisplayState, CashHistoryRow, Customer, CustomerCreateResult, CustomerInput, CustomerSyncResult, CustomerSyncStatus, ElectronicInvoiceIntent, GranelSettlement, ManualItemKind, ReconciliationBlock1, InvoicePreview, CashMovement, CashSummary, CurrentReport, DashboardReport, DailyOperationsSummary, DailyReportListItem, DailyReportOut, ElectronicInvoice, ElectronicInvoiceConfigStatus, CountConfirmBody, CountConfirmResult, CountPreview, Expense, InternalConsumption, InternalConsumptionBatch, InventoryDetail, InventoryMovement, InventoryPage, InventorySort, MonthlyReport, OperationalCategory, PaymentChannel, PaymentSummary, Product, ProductCatalog, ProductImportPreview, ProductImportResult, ProductInput, Purchase, PurchaseAgendaItem, PurchaseCommitments, SchedulePurchaseIn, ReceiveComparisonIn, Sale, SaleSource, Supplier, SupplierDetail, WithdrawalReason, SaleDetail, ReturnReason, ExchangePreview, ExchangeReplacementInput, UnitSource, BusinessAccount, AccountReconciliation, AccountMovement, AccountsHistory, InventoryValuation, PatrimonyDeclaration, PatrimonyHistory, PatrimonySource } from "./types";
+import { AuditListItem, AuditReport, AuditSection, PhysicalAudit, AppliedPrice, BlockedSales, CatalogSyncPage, CatalogSyncResult, CatalogSyncState, CatalogSyncStatus, PriorityPosProduct, CutoverReport, SalesCoverage, CardType, CatalogCoverage, CutoverReadiness, InvoiceDetail, InvoicePage, InvoicingMode, InvoicingScope, InvoicingSummary, UnmappedProductPage, InvoiceDisplayState, CashHistoryRow, Customer, CustomerCreateResult, CustomerInput, CustomerSyncResult, CustomerSyncStatus, ElectronicInvoiceIntent, GranelSettlement, ManualItemKind, ReconciliationBlock1, InvoicePreview, CashMovement, CashSummary, CurrentReport, DashboardReport, DailyOperationsSummary, DailyReportListItem, DailyReportOut, ElectronicInvoice, ElectronicInvoiceConfigStatus, CountConfirmBody, CountConfirmResult, CountPreview, Expense, InternalConsumption, InternalConsumptionBatch, InventoryDetail, InventoryMovement, InventoryPage, InventorySort, MonthlyReport, OperationalCategory, PaymentChannel, PaymentSummary, Product, ProductCatalog, ProductImportPreview, ProductImportResult, ProductInput, Purchase, PurchaseAgendaItem, PurchaseCommitments, SchedulePurchaseIn, ReceiveComparisonIn, Sale, SaleSource, Supplier, SupplierDetail, WithdrawalReason, SaleDetail, ReturnReason, ExchangePreview, ExchangeReplacementInput, UnitSource, BusinessAccount, AccountReconciliation, AccountMovement, AccountsHistory, InventoryValuation, PatrimonyDeclaration, PatrimonyHistory, PatrimonySource, CommercialIntelligence } from "./types";
 import { RoundingPolicy } from "./pricing";
+import type { InsightCenter } from "./insightCenter";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
 
@@ -26,6 +27,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  insightCenter: (dateFrom: string, dateTo: string, categoryCode?: string) => {
+    const params = new URLSearchParams({ date_from: dateFrom, date_to: dateTo });
+    if (categoryCode) params.set("category_code", categoryCode);
+    return request<InsightCenter>(`/reports/insight-center?${params}`);
+  },
+  commercialIntelligence: (dateFrom: string, dateTo: string) => request<CommercialIntelligence>(`/reports/commercial-intelligence?date_from=${encodeURIComponent(dateFrom)}&date_to=${encodeURIComponent(dateTo)}`),
   dashboardReport: (preset:string, dateFrom?:string, dateTo?:string) => { const query=new URLSearchParams({preset}); if(dateFrom)query.set("date_from",dateFrom);if(dateTo)query.set("date_to",dateTo);return request<DashboardReport>(`/reports/dashboard?${query}`); },
   openSales: () => request<Sale[]>("/sales/open"),
   createSale: () => request<Sale>("/sales", { method: "POST" }),
@@ -172,7 +179,7 @@ export const api = {
     }),
   currentReport: () => request<CurrentReport>("/reports/current"),
   dailyReportLatest: () => request<DailyReportOut | null>("/reports/daily/latest"),
-  dailyReports: (year?: number, month?: number) => { const q = new URLSearchParams(); if (year) q.set("year", String(year)); if (month) q.set("month", String(month)); return request<DailyReportListItem[]>(`/reports/daily?${q}`); },
+  dailyReports: (year?: number, month?: number) => { const q = new URLSearchParams({ limit: "60" }); if (year) q.set("year", String(year)); if (month) q.set("month", String(month)); return request<DailyReportListItem[]>(`/reports/daily?${q}`); },
   dailyReport: (id: string) => request<DailyReportOut>(`/reports/daily/${id}`),
   generateDailyReport: (cashSessionId: string) => request<DailyReportOut>(`/reports/sessions/${cashSessionId}/generate`, { method: "POST" }),
   monthlyReport: (year: number, month: number) => request<MonthlyReport>(`/reports/monthly?year=${year}&month=${month}`),

@@ -6,7 +6,7 @@ import { Handshake, LoaderCircle, Pencil, Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { dateMedium, errorText, money } from "@/lib/format";
 import type { Supplier, SupplierDetail } from "@/lib/types";
-import { DataTable, MetricCard, SearchBar, StatusBadge, Td, Th, Toldo, TouchButton, Tr } from "@/components/ui";
+import { DataTable, MetricCard, SearchBar, Sheet, StatusBadge, Td, Th, Toldo, TouchButton, Tr } from "@/components/ui";
 import { PurchaseStatusBadge } from "@/components/PurchaseStatusBadge";
 import { SupplierFormSheet } from "./_components/SupplierFormSheet";
 
@@ -17,6 +17,14 @@ export default function SuppliersPage() {
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Supplier | null | undefined>(undefined);
   const [message, setMessage] = useState("");
+  const [mobile, setMobile] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 639px)");
+    const sync = () => setMobile(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
 
   const load = useCallback(async () => {
     try { setSuppliers(await api.suppliers(query)); } catch (error) { setMessage(errorText(error)); } finally { setLoading(false); }
@@ -70,7 +78,7 @@ export default function SuppliersPage() {
           </div>
         </section>
 
-        <section className="sale__panel" aria-label="Detalle del proveedor">
+        <section className="sale__panel supplier-desktop-detail" aria-label="Detalle del proveedor">
           {detail ? <SupplierDetailPanel detail={detail} onEdit={() => setEditing(detail)} onToggle={() => void toggleActive()} /> : (
             <div className="ui-panel-empty">
               <span className="ui-panel-empty__icon"><Handshake size={40} aria-hidden="true" /></span>
@@ -79,6 +87,10 @@ export default function SuppliersPage() {
           )}
         </section>
       </div>
+
+      {mobile && <Sheet open={Boolean(detail)} title="Proveedor" onClose={() => setDetail(null)}>
+        {detail && <SupplierDetailPanel detail={detail} onEdit={() => setEditing(detail)} onToggle={() => void toggleActive()} />}
+      </Sheet>}
 
       <SupplierFormSheet
         target={editing}

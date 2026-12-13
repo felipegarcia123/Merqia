@@ -2,12 +2,20 @@ from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
+from sqlalchemy import text
 
+from app.core.config import settings
+from app.core.mvp_source import demo_ledger_enabled
 from app.core.db import get_db
 from app.models import CashSession
 from app.schemas.daily_reports import CurrentReportOut, DailyReportListItem, DailyReportOut, MonthlyReportOut
 from app.schemas.reports import DashboardReport
+from app.schemas.commercial_intelligence import CommercialIntelligence
+from app.schemas.insight_center import InsightCenter
+from app.services.commercial_intelligence import commercial_intelligence
+from app.services.insight_engine import build_insight_center
 from app.services.daily_reports import (current_report, generate_daily_report, get_daily_report,
                                         get_latest_daily_report, list_daily_reports,
                                         monthly_report)
@@ -21,6 +29,36 @@ def dashboard(preset: str = Query(default="today", pattern="^(today|yesterday|la
               date_from: date | None = None, date_to: date | None = None,
               db: Session = Depends(get_db)):
     return dashboard_report(db, preset, date_from, date_to)
+
+
+@router.get("/commercial-intelligence", response_model=CommercialIntelligence)
+def commercial_indicators(date_from: date, date_to: date, db: Session = Depends(get_db)):
+    url = make_url(settings.database_url)
+    synthetic = (settings.commercial_demo_enabled and url.host == "db"
+                 and url.database == "comprefacil_demo" and url.username == "demo_admin")
+    original_local = (settings.commercial_original_local_enabled and url.host == "db"
+                      and url.database == "comprefacil_original" and url.username == "original_admin")
+    horizon = demo_ledger_enabled()
+    if not (synthetic or original_local or horizon):
+        raise HTTPException(404, "No disponible")
+    try:
+        return commercial_intelligence(db, date_from, date_to, synthetic_only=synthetic or horizon,
+                                       synthetic_prefix="SIM-HOR-%" if horizon else "SIM-AI001-%")
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.get("/insight-center", response_model=InsightCenter)
+def insight_center(date_from: date, date_to: date,
+                   category_code: str | None = Query(default=None, max_length=64),
+                   db: Session = Depends(get_db)):
+    if not demo_ledger_enabled():
+        raise HTTPException(404, "No disponible")
+    db.execute(text("SET TRANSACTION READ ONLY"))
+    try:
+        return build_insight_center(db, date_from, date_to, category_code)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 def _list_item(report) -> DailyReportListItem:

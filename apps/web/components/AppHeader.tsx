@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Ellipsis, House, Menu, Sparkles } from "lucide-react";
+import { BarChart3, Ellipsis, House, Menu, Package, ShoppingCart, Sparkles } from "lucide-react";
 import { useOperationalSession } from "@/components/OperationalSessionProvider";
 import { useOpenSalesCount, useWorkContexts } from "@/lib/workContexts";
+import { ScenarioSelector } from "@/components/ScenarioSelector";
 import { ContextBadge, MODULES, MODULE_ORDER, SECONDARY_LINKS, Sheet, StatusBadge, Toldo, TouchButton, moduleForPath } from "@/components/ui";
 
 /** Jornada state, shown once per screen. Home shows it on the Caja card instead, so the header omits it there. */
@@ -30,17 +31,18 @@ export function AppHeader() {
   const { purchase: activePurchase } = useWorkContexts();
   const [menu, setMenu] = useState(false);
   useEffect(() => setMenu(false), [pathname]);
+  if (pathname === "/demo-access") return null;
 
   return (
     <header className="ui-appbar">
       <div className="ui-appbar__inner">
         {isHome ? (
-          <span className="ui-appbar__brand">Mi tienda</span>
+          <Link href="/" className="ui-appbar__brand" aria-label="Compre Fácil, inicio">Compre Fácil<span className="ui-appbar__brand-dot">.</span></Link>
         ) : (
           <>
             <Link href="/" className="ui-appbar__home" aria-label="Inicio">
               <House size={24} aria-hidden="true" />
-              <span className="ui-appbar__label">Inicio</span>
+              <span className="ui-appbar__label">Compre Fácil</span>
             </Link>
             <nav className="ui-appbar__nav" aria-label="Módulos">
               {MODULE_ORDER.map(id => {
@@ -57,7 +59,7 @@ export function AppHeader() {
                   </Link>
                 );
               })}
-              <Link href="/business-ai" className="ui-appbar__link ui-appbar__ai" aria-current={pathname === "/business-ai" ? "page" : undefined} aria-label="Comprefácil AI" title="Comprefácil AI">
+              <Link href="/business-ai" className="ui-appbar__link ui-appbar__ai" aria-current={pathname === "/business-ai" ? "page" : undefined} aria-label="Compre Fácil AI" title="Compre Fácil AI">
                 <Sparkles size={24} aria-hidden="true" />
                 <span className="ui-appbar__label">AI</span>
               </Link>
@@ -66,6 +68,7 @@ export function AppHeader() {
           </>
         )}
         <span className="ui-appbar__spacer" />
+        {process.env.NEXT_PUBLIC_ORIGINAL_LOCAL_ENABLED === "true" && process.env.NEXT_PUBLIC_MVP_SINGLE_STORE_ENABLED !== "true" && <ScenarioSelector />}
         {!isHome && <SessionBadge />}
         <TouchButton variant="ghost" size="md" aria-label={isHome ? "Más opciones" : "Menú"} aria-haspopup="dialog" onClick={() => setMenu(true)}>
           {isHome ? <Ellipsis size={24} aria-hidden="true" /> : <><Menu size={24} aria-hidden="true" className="ui-only-movil" /><Ellipsis size={24} aria-hidden="true" className="ui-from-tablet" /></>}
@@ -73,8 +76,16 @@ export function AppHeader() {
         </TouchButton>
       </div>
 
+      <nav className="ui-bottom-nav" aria-label="Navegación principal">
+        <Link href="/" aria-current={isHome ? "page" : undefined}><House size={22} aria-hidden="true" /><span>Inicio</span></Link>
+        <Link href="/sales" aria-current={current === "ventas" ? "page" : undefined}><ShoppingCart size={22} aria-hidden="true" /><span>Ventas</span></Link>
+        <Link href="/inventory" aria-current={current === "inventario" ? "page" : undefined}><Package size={22} aria-hidden="true" /><span>Productos</span></Link>
+        <Link href="/reports" aria-current={current === "informes" ? "page" : undefined}><BarChart3 size={22} aria-hidden="true" /><span>Informes</span></Link>
+        <button type="button" aria-label="Abrir todos los módulos" aria-haspopup="dialog" onClick={() => setMenu(true)}><Menu size={22} aria-hidden="true" /><span>Más</span></button>
+      </nav>
+
       <Sheet open={menu} title={isHome ? "Más opciones" : "Menú"} onClose={() => setMenu(false)}>
-        {!isHome && (
+        {(
           <div className="ui-menu-modules">
             <ul className="ui-menu-list">
               <li><Link href="/" className="ui-menu-link"><span className="ui-menu-link__icon"><House size={24} aria-hidden="true" /></span>Inicio</Link></li>

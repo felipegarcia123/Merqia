@@ -2,9 +2,24 @@ import "server-only";
 
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
+import { DEMO_COOKIE, demoModeEnabled, originalLocalAutoAccessEnabled, originalLocalRequestAllowed,
+  originalProtectedEdgeRequest, validDemoAccess } from "@/lib/demoAccess";
 
 export const AI_COOKIE = "cf_ai_session";
 const SESSION_SECONDS = 60 * 60 * 8;
+
+export function horizonAiRequest(request: NextRequest): boolean {
+  const unified = process.env.MVP_SINGLE_STORE_ENABLED === "true";
+  return (unified || originalLocalAutoAccessEnabled())
+    && (process.env.MVP_PUBLIC_DEPLOYMENT !== "true"
+      || (!!process.env.MVP_BACKEND_URL && (process.env.MVP_API_TOKEN ?? "").length >= 32))
+    && !!(process.env.MVP_BACKEND_URL || process.env.HORIZON_API_PROXY_URL)
+    && (unified || request.cookies.get("cf_scenario")?.value === "horizonte")
+    && (originalProtectedEdgeRequest(request)
+      || (originalLocalRequestAllowed(request)
+        && validDemoAccess(request.cookies.get(DEMO_COOKIE)?.value))
+      || (unified && validDemoAccess(request.cookies.get(DEMO_COOKIE)?.value)));
+}
 export type AiActor = { id: string; business_id: string; user_id: string; access_code: string; api_token: string };
 
 function notificationActors(businessId: string, raw: string): AiActor[] {
@@ -38,7 +53,7 @@ export function aiConfig() {
     process.env.BUSINESS_AI_ACTORS_JSON ?? process.env.BUSINESS_NOTIFICATIONS_ACTORS_JSON ?? "[]");
   return {
     enabled: process.env.BUSINESS_AI_UI_ENABLED === "true"
-      && code.length >= 32 && sessionSecret.length >= 32 && backendToken.length >= 32
+      && (demoModeEnabled() || code.length >= 32) && sessionSecret.length >= 32 && backendToken.length >= 32
       && /^https?:\/\//.test(backendUrl),
     code, sessionSecret, backendToken, backendUrl,
     sharedQuotaEnabled: process.env.BUSINESS_AGENT_SHARED_QUOTA_ENABLED === "true",
@@ -48,6 +63,12 @@ export function aiConfig() {
       && /^https?:\/\//.test(notificationsUrl) && actors.length > 0,
     notificationsUrl, actors,
   };
+}
+
+export function demoActor(config: ReturnType<typeof aiConfig>): AiActor | null {
+  if (!demoModeEnabled() || config.actors.length !== 1) return null;
+  const actor = config.actors[0];
+  return actor.id === "demo-merchant" && actor.business_id === "comprefacil-demo" ? actor : null;
 }
 
 export function safeEqual(a: string, b: string): boolean {
@@ -110,6 +131,12 @@ export function sameOrigin(request: NextRequest): boolean {
   } catch {
     return false;
   }
+}
+
+export function secureAiSessionCookie(request: NextRequest): boolean {
+  const host = request.headers.get("host") ?? "";
+  return request.nextUrl.protocol !== "http:"
+    || !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
 }
 
 export const noStoreHeaders = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };

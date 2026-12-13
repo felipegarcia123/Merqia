@@ -10,9 +10,15 @@ from typing import Protocol
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from app.domain.enums import PurchaseStatus, SaleStatus
+from app.core.config import settings
+from app.schemas.commercial_intelligence import CommercialIntelligence
+from app.schemas.insight_center import InsightCenter
+from app.services.commercial_intelligence import commercial_intelligence
+from app.services.insight_engine import build_insight_center
 from app.models import (InventoryMovement, Product, Purchase, Sale, SaleExchange,
                         SaleItem, SaleReturn, SaleReturnLine)
 from app.schemas.business_analytics import (AgendaItem, GrossProfit, InventorySummary,
@@ -44,6 +50,9 @@ class BusinessAnalyticsSource(Protocol):
     def supplier_obligations(self, date_from: date, date_to: date) -> SupplierObligations: ...
     def purchase_agenda(self, as_of: date, horizon_days: int = 30) -> PurchaseAgenda: ...
     def daily_operations(self, day: date) -> DailyOperationsSummary: ...
+    def commercial_intelligence(self, date_from: date, date_to: date) -> CommercialIntelligence: ...
+    def insight_center(self, date_from: date, date_to: date,
+                       category_code: str | None = None) -> InsightCenter: ...
 
 
 def _period(date_from: date, date_to: date) -> tuple[Period, datetime, datetime]:
@@ -58,6 +67,29 @@ def _period(date_from: date, date_to: date) -> tuple[Period, datetime, datetime]
 class PosBusinessAnalytics:
     def __init__(self, db: Session):
         self.db = db
+
+    def commercial_intelligence(self, date_from: date, date_to: date) -> CommercialIntelligence:
+        target = make_url(settings.business_agent_database_url or settings.database_url)
+        synthetic = (settings.commercial_demo_enabled and target.host == "db"
+                     and target.database == "comprefacil_demo" and target.username == "demo_read")
+        original = (settings.commercial_original_local_enabled
+                    and settings.business_agent_real_aggregates_only and target.host == "db"
+                    and target.database == "comprefacil_original"
+                    and target.username == "original_agent_read")
+        horizon = (settings.commercial_horizon_enabled and target.host == "horizon_db"
+                   and target.database == "horizonte_simulado" and target.username == "horizonte_admin")
+        if not (synthetic or original or horizon):
+            raise ValueError("Inteligencia comercial del agente no disponible")
+        return commercial_intelligence(self.db, date_from, date_to, synthetic_only=synthetic or horizon,
+                                       synthetic_prefix="SIM-HOR-%" if horizon else "SIM-AI001-%")
+
+    def insight_center(self, date_from: date, date_to: date,
+                       category_code: str | None = None) -> InsightCenter:
+        target = make_url(settings.business_agent_database_url or settings.database_url)
+        if not (settings.commercial_horizon_enabled and target.host == "horizon_db"
+                and target.database == "horizonte_simulado" and target.username == "horizonte_admin"):
+            raise ValueError("Centro de decisiones no disponible para este negocio")
+        return build_insight_center(self.db, date_from, date_to, category_code)
 
     def daily_operations(self, day: date) -> DailyOperationsSummary:
         _, start, end = _period(day, day)

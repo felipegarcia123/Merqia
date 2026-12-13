@@ -1,0 +1,123 @@
+name: comprefacil-original-local
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: comprefacil_original
+      POSTGRES_USER: original_admin
+      POSTGRES_PASSWORD: ${ORIGINAL_DB_PASSWORD:?Create .env.original-local}
+    volumes:
+      - original_data:/var/lib/postgresql/data
+      - ./demo/staging:/restore:ro
+    networks: [original_net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U original_admin -d comprefacil_original"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    image: comprefacil-original-api:local
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://original_admin:${ORIGINAL_DB_PASSWORD}@db:5432/comprefacil_original
+      CORS_ORIGINS: http://localhost:3001
+      COMMERCIAL_ORIGINAL_LOCAL_ENABLED: "true"
+      COMMERCIAL_DEMO_ENABLED: "false"
+      ALEGRA_ENABLED: "false"
+      ALEGRA_AUTO_ISSUE: "false"
+      ALEGRA_MANUAL_ISSUE_ENABLED: "false"
+      ALEGRA_CATALOG_CREATE_ENABLED: "false"
+      BUSINESS_AGENT_ENABLED: "false"
+      BUSINESS_AGENT_REAL_AGGREGATES_ONLY: "false"
+      BUSINESS_AGENT_MODEL: gpt-5.4-mini
+      BUSINESS_NOTIFICATIONS_ENABLED: "false"
+      RECEIPT_AI_VISION_ENABLED: "false"
+      RECEIPT_AI_WRITE_ENABLED: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [original_net]
+
+  horizon_db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: horizonte_simulado
+      POSTGRES_USER: horizonte_admin
+      POSTGRES_PASSWORD: ${HORIZON_DB_PASSWORD:?Create .env.original-local}
+    volumes:
+      - horizon_data:/var/lib/postgresql/data
+    networks: [original_net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U horizonte_admin -d horizonte_simulado"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  horizon_api:
+    image: comprefacil-original-api:local
+    command: ["sh", "-c", "alembic -c /workspace/database/alembic.ini upgrade head && PYTHONPATH=/workspace/apps/api python /workspace/demo/data002_generate.py --apply && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://horizonte_admin:${HORIZON_DB_PASSWORD}@horizon_db:5432/horizonte_simulado
+      HORIZON_SIMULATION: "1"
+      CORS_ORIGINS: http://localhost:3001
+      COMMERCIAL_HORIZON_ENABLED: "true"
+      HORIZON_AGENT_REAL_ENABLED: ${HORIZON_AGENT_REAL_ENABLED:-false}
+      BUSINESS_AGENT_OPENAI_API_KEY: ${HORIZON_AGENT_OPENAI_API_KEY:-}
+      BUSINESS_AGENT_MODEL: gpt-5.4-mini
+      BUSINESS_AGENT_MAX_TURNS: "3"
+      BUSINESS_AGENT_MAX_TOOL_CALLS: "2"
+      BUSINESS_AGENT_MAX_OUTPUT_TOKENS: "550"
+      BUSINESS_AGENT_MAX_TOTAL_TOKENS: "4500"
+      ALEGRA_ENABLED: "false"
+      BUSINESS_AGENT_ENABLED: "false"
+      RECEIPT_AI_VISION_ENABLED: "false"
+      RECEIPT_AI_WRITE_ENABLED: "false"
+    volumes:
+      - ./demo:/workspace/demo:ro
+    depends_on:
+      horizon_db:
+        condition: service_healthy
+    networks: [original_net]
+
+  web:
+    image: comprefacil-original-web:local
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: /api/v1
+        NEXT_PUBLIC_DEMO_MODE_ENABLED: "false"
+        NEXT_PUBLIC_ORIGINAL_LOCAL_ENABLED: "true"
+        NEXT_PUBLIC_MVP_SINGLE_STORE_ENABLED: "true"
+    environment:
+      NEXT_PUBLIC_API_URL: /api/v1
+      NEXT_PUBLIC_DEMO_MODE_ENABLED: "false"
+      NEXT_PUBLIC_ORIGINAL_LOCAL_ENABLED: "true"
+      NEXT_PUBLIC_MVP_SINGLE_STORE_ENABLED: "true"
+      MVP_SINGLE_STORE_ENABLED: "true"
+      DEMO_MODE_ENABLED: "false"
+      DEMO_ACCESS_ENABLED: "true"
+      ORIGINAL_LOCAL_AUTO_ACCESS: "true"
+      DEMO_API_PROXY_URL: http://api:8000/api/v1
+      HORIZON_API_PROXY_URL: http://horizon_api:8000/api/v1
+      BUSINESS_AI_UI_ENABLED: "false"
+      BUSINESS_NOTIFICATIONS_ENABLED: "false"
+      BUSINESS_AI_UI_ACCESS_CODE: ${ORIGINAL_ACCESS_CODE:?Create .env.original-local}
+      BUSINESS_AI_SESSION_SECRET: ${ORIGINAL_SESSION_SECRET:?Create .env.original-local}
+      ORIGINAL_EDGE_SECRET: ${ORIGINAL_EDGE_SECRET:?Create .env.original-local}
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on: [api, horizon_api]
+    networks: [original_net]
+
+networks:
+  original_net: {}
+
+volumes:
+  original_data: {}
+  horizon_data: {}

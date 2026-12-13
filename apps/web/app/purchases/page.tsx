@@ -350,7 +350,7 @@ export default function PurchasesPage() {
           {isDraft && <SaveIndicator state={saveState} savedAt={savedAt} />}
         </div>
         <div className="ui-row">
-          <TouchButton variant="secondary" onClick={() => setAgendaOpen(true)}>Agenda y previsión</TouchButton>
+          <TouchButton variant="secondary" onClick={() => setAgendaOpen(true)}>Agenda</TouchButton>
           <TouchButton variant="secondary" icon={History} onClick={() => setHistoryOpen(true)}>Historial</TouchButton>
           <TouchButton module="compras" icon={Plus} disabled={busy} onClick={() => setSupplierPickerOpen(true)}>Nueva compra</TouchButton>
         </div>

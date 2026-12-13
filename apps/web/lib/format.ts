@@ -3,11 +3,11 @@
 /** COP without decimals. Kept as an Intl instance so `money.format(n)` stays a drop-in for legacy pages. */
 export const money = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
 export const preciseMoney = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 2 });
-export const dateTime = new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeStyle: "short" });
-export const dateTimeShort = new Intl.DateTimeFormat("es-CO", { dateStyle: "short", timeStyle: "short" });
-export const dateMedium = new Intl.DateTimeFormat("es-CO", { dateStyle: "medium" });
-export const dateFull = new Intl.DateTimeFormat("es-CO", { dateStyle: "full" });
-export const time = new Intl.DateTimeFormat("es-CO", { hour: "numeric", minute: "2-digit" });
+export const dateTime = new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Bogota" });
+export const dateTimeShort = new Intl.DateTimeFormat("es-CO", { dateStyle: "short", timeStyle: "short", timeZone: "America/Bogota" });
+export const dateMedium = new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeZone: "America/Bogota" });
+export const dateFull = new Intl.DateTimeFormat("es-CO", { dateStyle: "full", timeZone: "America/Bogota" });
+export const time = new Intl.DateTimeFormat("es-CO", { hour: "numeric", minute: "2-digit", timeZone: "America/Bogota" });
 
 /** Money from an untyped value (API decimals arrive as strings). */
 export const formatMoney = (value: unknown) => money.format(Number(value));

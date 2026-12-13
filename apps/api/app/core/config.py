@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     business_agent_openai_api_key: str = ""
     business_agent_use_receipt_ai_key: bool = False
     business_agent_model: str = "gpt-5.4-mini"
+    commercial_demo_enabled: bool = False
+    commercial_original_local_enabled: bool = False
+    commercial_horizon_enabled: bool = False
+    horizon_agent_real_enabled: bool = False
+    # Requires explicit authorization before any real aggregate reaches OpenAI.
+    business_agent_real_aggregates_only: bool = False
     business_agent_max_turns: int = 4
     business_agent_max_tool_calls: int = 7
     business_agent_max_output_tokens: int = 600

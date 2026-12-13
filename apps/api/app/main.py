@@ -1,14 +1,33 @@
+import os
+from hmac import compare_digest
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.routes import router
 from app.core.config import settings
+from app.core.mvp_source import demo_ledger_enabled
 
 app = FastAPI(title="POS Colombia API", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins.split(","),
                    allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 app.include_router(router, prefix="/api/v1")
+
+
+@app.middleware("http")
+async def private_mvp_backend(request: Request, call_next):
+    if os.getenv("MVP_PUBLIC_DEPLOYMENT") == "true":
+        if not demo_ledger_enabled():
+            return JSONResponse(status_code=503, content={"detail": "Base de demostración no configurada"},
+                                headers={"Cache-Control": "no-store"})
+        token = os.getenv("MVP_API_TOKEN", "")
+        candidate = request.headers.get("authorization", "")
+        if len(token) < 32 or not candidate.startswith("Bearer ") \
+                or not compare_digest(candidate.removeprefix("Bearer "), token):
+            return JSONResponse(status_code=401, content={"detail": "No autorizado"},
+                                headers={"Cache-Control": "no-store"})
+    return await call_next(request)
 
 
 @app.exception_handler(Exception)

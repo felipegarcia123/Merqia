@@ -8,6 +8,8 @@ import { api } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { publishSalesContexts, saleLabel } from "@/lib/workContexts";
 import { formatMoney } from "@/lib/format";
+import Link from "next/link";
+import { ArrowUpRight, Sparkles } from "lucide-react";
 
 type Counts = { sales?: number; purchases?: number };
 
@@ -49,7 +51,14 @@ export default function HomePage() {
 
   return (
     <main className="home">
-      <h1 className="ui-sr-only">Inicio</h1>
+      <div className="home__intro">
+        <div>
+          <p className="home__eyebrow">TU ESPACIO DE TRABAJO</p>
+          <h1>Todo tu negocio, en un lugar.</h1>
+          <p>Elige lo que necesitas hacer hoy.</p>
+        </div>
+        <Link className="home__ai" href="/business-ai"><Sparkles size={20} aria-hidden="true" /> Compre Fácil AI <ArrowUpRight size={18} aria-hidden="true" /></Link>
+      </div>
       {error && (
         <InlineMessage tone="danger" title="Sin conexión con el servidor" actions={<TouchButton variant="secondary" onClick={() => void refresh()}>Reintentar</TouchButton>}>
           Puedes abrir los módulos, pero no registrar operaciones hasta que vuelva la conexión.

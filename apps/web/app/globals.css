@@ -15,6 +15,7 @@
 @import "./customers.css";
 @import "./accounts.css";
 @import "./business-ai.css";
+@import "./premium.css";
 
 /*
  * Fase 6: se retiró todo el CSS heredado de Venta pre-Fase 2 (`.shell`/`.topbar`/`.tabs`/
@@ -27,3 +28,14 @@
  */
 :root{font-family:Inter,Segoe UI,Arial,sans-serif;color:#17212b;background:#eef2f4;font-size:15px}*{box-sizing:border-box}body{margin:0}
 .primary{border:0;background:#087d6d;color:white;border-radius:5px;padding:12px 18px;font-weight:750;cursor:pointer}.primary:disabled{background:#aab5b4}.heading{min-height:36px;background:#f7f9f9;color:#788588;font-size:10px;font-weight:800;position:sticky;top:0;z-index:1}
+/* The scenario is always visible; data and actions stay in the selected database. */
+.ui-scenario { display:flex; align-items:center; gap:6px; padding:4px 6px; border:1px solid #cbd5e1; border-radius:10px; background:#fff; min-width:0; }
+.ui-scenario--horizonte { background:#eef9f5; border-color:#1b946f; }
+.ui-scenario__caption { font-size:11px; font-weight:700; color:#475569; }
+.ui-scenario select { max-width:185px; min-width:0; padding:4px 2px; border:0; background:transparent; color:#172b3a; font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
+@media (max-width:639px) {
+  :root { --appbar-h:96px; }
+  .ui-appbar__inner { flex-wrap:wrap; align-content:center; row-gap:0; }
+  .ui-scenario { order:2; flex:0 0 100%; height:36px; margin-bottom:4px; justify-content:center; }
+  .ui-scenario select { max-width:none; width:100%; font-size:13px; text-align:center; }
+}

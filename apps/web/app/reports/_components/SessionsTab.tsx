@@ -9,7 +9,7 @@ import { useBreakpoint } from "@/lib/useBreakpoint";
 import type { DailyReportListItem, DailyReportOut } from "@/lib/types";
 import { JornadaReport } from "./JornadaReport";
 
-/** Últimas jornadas cerradas (el backend acota a 31 por defecto — nunca la historia completa). */
+/** Resúmenes diarios de las 60 jornadas simuladas, separados del estado actual de caja. */
 export function SessionsTab() {
   const [rows, setRows] = useState<DailyReportListItem[] | null>(null);
   const [detail, setDetail] = useState<DailyReportOut | null>(null);
@@ -30,7 +30,7 @@ export function SessionsTab() {
     <>
       {message && <InlineMessage tone="danger" onDismiss={() => setMessage("")}>{message}</InlineMessage>}
       {!rows ? <p className="chart-empty">Cargando…</p> : !rows.length ? <p className="chart-empty">No hay jornadas cerradas todavía.</p> : (
-        <DataTable caption="Jornadas cerradas" className="reports-cart" module="informes" density="dense" stack={compact}>
+        <DataTable caption="Resúmenes diarios de 60 jornadas" className="reports-cart" module="informes" density="dense" stack={compact}>
           <thead><tr><Th>Fecha</Th><Th numeric>Ventas</Th>{!compact && <Th numeric>Tickets</Th>}{!compact && <Th numeric>Ticket prom.</Th>}{!compact && <Th numeric>Utilidad</Th>}{!compact && <Th numeric>Efectivo</Th>}{!compact && <Th numeric>Electrónico</Th>}<Th numeric>Dif. caja</Th><Th /></tr></thead>
           <tbody>
             {rows.map(row => {

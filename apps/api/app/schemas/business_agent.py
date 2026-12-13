@@ -4,6 +4,8 @@ from datetime import date
 
 from pydantic import BaseModel, Field
 
+from app.schemas.insight_center import DecisionInsight, EvidenceMetric
+
 
 class BusinessAgentRequest(BaseModel):
     question: str = Field(min_length=3, max_length=600)
@@ -29,3 +31,8 @@ class BusinessAgentResponse(BaseModel):
     limitations: list[str]
     usage: AgentTokenUsage
     duration_ms: int
+    scenario: str | None = None
+    model_mode: str | None = None
+    indicators: list[EvidenceMetric] = Field(default_factory=list)
+    insights: list[DecisionInsight] = Field(default_factory=list)
+    suggested_questions: list[str] = Field(default_factory=list)

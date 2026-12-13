@@ -27,7 +27,8 @@ from sqlalchemy.orm import Session
 from app.services.effective_payments import effective_channel_id_column
 from app.domain.enums import CashMovementType, PurchaseStatus, SaleStatus
 from app.models import (CashMovement, CashSession, DailyReport, Payment,
-                        PaymentChannel, Sale, SaleItem, SupplierPayment)
+                        PaymentChannel, Sale, SaleItem, SaleReturn, SaleReturnLine,
+                        SupplierPayment)
 from app.services.operations import daily_summary
 from app.services.post_sale import completed_refunds_by_channel
 from app.services.reporting import _metrics, _time_expr
@@ -64,12 +65,28 @@ def _product_breakdown(db: Session, start: datetime, end: datetime) -> list[dict
         .where(Sale.status == SaleStatus.COMPLETED, Sale.completed_at >= start, Sale.completed_at <= end,
                SaleItem.product_id.is_not(None))
         .group_by(SaleItem.product_id, SaleItem.product_name).order_by(SaleItem.product_name)).all()
-    result = []
+    result = {}
     for product_id, name, units, revenue, cost in rows:
         revenue, cost = _decimal(revenue), _decimal(cost)
-        result.append({"product_id": str(product_id), "product_name": name, "units": str(_decimal(units)),
-                       "revenue": str(revenue), "cost": str(cost), "gross_profit": str(revenue - cost)})
-    return result
+        result[str(product_id)] = {"product_id": str(product_id), "product_name": name,
+            "units": _decimal(units), "revenue": revenue, "cost": cost}
+    returned = db.execute(select(SaleItem.product_id, SaleItem.product_name,
+        func.sum(SaleReturnLine.quantity), func.sum(SaleReturnLine.amount),
+        func.sum(SaleItem.unit_cost * SaleReturnLine.quantity))
+        .join(SaleReturn, SaleReturn.id == SaleReturnLine.return_id)
+        .join(SaleItem, SaleItem.id == SaleReturnLine.sale_item_id)
+        .where(SaleReturn.created_at >= start, SaleReturn.created_at <= end,
+               SaleReturnLine.sale_item_id.is_not(None), SaleItem.product_id.is_not(None))
+        .group_by(SaleItem.product_id, SaleItem.product_name)).all()
+    for product_id, name, units, amount, cost in returned:
+        row = result.setdefault(str(product_id), {"product_id": str(product_id),
+            "product_name": name, "units": ZERO, "revenue": ZERO, "cost": ZERO})
+        row["units"] -= _decimal(units)
+        row["revenue"] -= _decimal(amount)
+        row["cost"] -= _decimal(cost)
+    return [{**row, "units": str(row["units"]), "revenue": str(row["revenue"]),
+             "cost": str(row["cost"]), "gross_profit": str(row["revenue"] - row["cost"])}
+            for row in sorted(result.values(), key=lambda item: item["product_name"])]
 
 
 def _hourly_breakdown(db: Session, start: datetime, end: datetime) -> list[dict]:
@@ -132,7 +149,7 @@ def _calculate_window(db: Session, start: datetime, end: datetime) -> dict:
                                for ch in row.channels]}
                   for row in summary.categories]
 
-    sales_total, tickets, average_ticket, _units = _metrics(db, start, end)
+    sales_total, tickets, _gross_average, _units = _metrics(db, start, end)
     channels = _channel_breakdown(db, start, end)
     cash_total = sum((Decimal(c["amount"]) for c in channels if c["payment_group"] == "CASH"), ZERO)
     electronic_total = sum((Decimal(c["amount"]) for c in channels if c["payment_group"] == "ELECTRONIC"), ZERO)
@@ -141,9 +158,16 @@ def _calculate_window(db: Session, start: datetime, end: datetime) -> dict:
     line_cost = db.scalar(select(func.coalesce(func.sum(SaleItem.unit_cost * SaleItem.quantity), 0))
         .join(Sale, Sale.id == SaleItem.sale_id)
         .where(Sale.status == SaleStatus.COMPLETED, Sale.completed_at >= start, Sale.completed_at <= end))
-    gross_cost = _decimal(line_cost)
-    gross_profit = sales_total - gross_cost
-    gross_margin = (gross_profit / sales_total * 100) if sales_total > 0 else ZERO
+    returned_cost = db.scalar(select(func.coalesce(func.sum(
+        SaleReturnLine.quantity * SaleItem.unit_cost), 0))
+        .join(SaleReturn, SaleReturn.id == SaleReturnLine.return_id)
+        .join(SaleItem, SaleItem.id == SaleReturnLine.sale_item_id)
+        .where(SaleReturn.created_at >= start, SaleReturn.created_at <= end,
+               SaleReturnLine.sale_item_id.is_not(None)))
+    gross_cost = _decimal(line_cost) - _decimal(returned_cost)
+    gross_profit = net_sales - gross_cost
+    gross_margin = (gross_profit / net_sales * 100) if net_sales > 0 else ZERO
+    average_ticket = (net_sales / tickets).quantize(Decimal("0.01")) if tickets else ZERO
 
     products = _product_breakdown(db, start, end)
     hourly = _hourly_breakdown(db, start, end)

@@ -95,8 +95,8 @@ export function attentionAnswer(center: NotificationCenter, question: string): s
   const alerts = tomorrow ? center.alerts.filter(item => item.due_date === day) : center.alerts;
   const reminders = tomorrow ? center.reminders.filter(item => bogotaDate(new Date(item.due_at)) === day) : center.reminders;
   const heading = tomorrow ? `Para mañana, ${day}:` : "Situaciones pendientes:";
-  const lines = [heading, ...alerts.slice(0, 8).map(item => `• ${item.title}: ${item.detail}`),
-    ...reminders.slice(0, 8).map(item => `• Recordatorio: ${item.title}.`)];
+  const lines = [heading, ...alerts.slice(0, 8).map(item => `- ${item.title}: ${item.detail}`),
+    ...reminders.slice(0, 8).map(item => `- Recordatorio: ${item.title}.`)];
   if (alerts.length + reminders.length === 0) lines.push("No hay alertas ni recordatorios pendientes para ese período.");
   if (alerts.length + reminders.length > 16 || center.alerts_truncated || center.reminders_truncated)
     lines.push("El centro muestra una selección; consulta la lista para ver lo disponible.");

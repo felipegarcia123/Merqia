@@ -455,7 +455,7 @@ export default function SalesPage() {
           onChange={id => { setActiveId(id); setSelectedId(""); }}
           trailing={<div className="sale-tab-actions">
             <button type="button" className="ui-tab ui-tab--action sale-new" onClick={() => void newSale()} disabled={busy}><span className="ui-tab__body"><Plus size={24} aria-hidden="true" />Nueva</span></button>
-            <button type="button" className="ui-tab ui-tab--action sale-consumption" onClick={openConsumption} disabled={busy}><span className="ui-tab__body"><Home size={21} aria-hidden="true" />Casa / consumo interno</span></button>
+            <button type="button" className="ui-tab ui-tab--action sale-consumption" aria-label="Casa / consumo interno" onClick={openConsumption} disabled={busy}><span className="ui-tab__body"><Home size={21} aria-hidden="true" /><span className="sale-consumption__full">Casa / consumo interno</span><span className="sale-consumption__short">Casa</span></span></button>
           </div>}
         />
       </div>
@@ -500,7 +500,7 @@ export default function SalesPage() {
             <TouchButton variant="secondary" icon={PenLine} onClick={() => setManualOpen(true)} disabled={busy || !cajaOpen}>Producto manual</TouchButton>
             <span className="sale-client"><User size={20} aria-hidden="true" />{customer ? customer.name : "Consumidor final"}</span>
             {invoiceConfigured && lastSaleId && <TouchButton variant="ghost" icon={FileText} onClick={() => setInvoiceOpen(true)}>Factura de la última venta</TouchButton>}
-            <TouchButton variant="ghost" icon={Ban} className="sale-del" disabled={busy || (sales.length === 1 && !itemCount)} onClick={() => (itemCount ? setCancelOpen(true) : void cancelCurrentSale())}>Cancelar venta</TouchButton>
+            {(itemCount > 0 || sales.length > 1) && <TouchButton variant="ghost" icon={Ban} className="sale-del" disabled={busy} onClick={() => (itemCount ? setCancelOpen(true) : void cancelCurrentSale())}>Cancelar venta</TouchButton>}
             </>}
           </div>
         </section>

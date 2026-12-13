@@ -4,9 +4,16 @@ import "./globals.css";
 import { AppHeader } from "@/components/AppHeader";
 import { ContextBar } from "@/components/ContextBar";
 import { OperationalSessionProvider } from "@/components/OperationalSessionProvider";
+import { PwaRegistrar } from "@/components/PwaRegistrar";
 
-export const metadata = { title: "Comprefácil · POS", description: "Punto de venta" };
+export const metadata = {
+  title: "Compre Fácil · POS",
+  description: "Gestión comercial para pequeños negocios",
+  applicationName: "Compre Fácil",
+  appleWebApp: { capable: true, title: "Compre Fácil", statusBarStyle: "default" as const },
+  icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
+};
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="es"><body><OperationalSessionProvider><AppHeader /><ContextBar />{children}</OperationalSessionProvider></body></html>;
+  return <html lang="es"><body><OperationalSessionProvider><AppHeader /><ContextBar />{children}</OperationalSessionProvider><PwaRegistrar /></body></html>;
 }

@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { AI_COOKIE, aiActorForSession, aiConfig, noStoreHeaders, sameOrigin } from "@/lib/businessAiServer";
+import { AI_COOKIE, aiActorForSession, aiConfig, demoActor, noStoreHeaders, sameOrigin } from "@/lib/businessAiServer";
 
 export const runtime = "nodejs";
 
 function authorized(request: NextRequest) {
   const config = aiConfig();
-  const actor = config.enabled ? aiActorForSession(request.cookies.get(AI_COOKIE)?.value, config) : null;
+  const actor = config.enabled ? demoActor(config) ?? aiActorForSession(request.cookies.get(AI_COOKIE)?.value, config) : null;
   return { config, actor };
 }
 

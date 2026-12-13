@@ -1,6 +1,7 @@
 """Experimental, authenticated channel-independent conversation endpoint."""
 
 from hmac import compare_digest
+import os
 import json
 import logging
 import re
@@ -12,6 +13,9 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.mvp_source import demo_ledger_enabled
+from app.core.db import get_db
+from app.core.db import SessionLocal
 from app.schemas.business_agent import BusinessAgentRequest, BusinessAgentResponse
 from app.services.business_agent import (AgentLimitError, AgentProviderError,
                                          reservation_tokens, run_business_agent)
@@ -22,6 +26,27 @@ from app.services.business_channel_access import QuotaExceeded, SharedQuota, ver
 
 router = APIRouter(prefix="/agent", tags=["experimental-business-agent"])
 logger = logging.getLogger(__name__)
+
+
+def reserve_public_mvp_ai_call(session_id: str | None) -> None:
+    """Persistent atomic daily cap for the public demo, shared by all Vercel instances."""
+    if os.getenv("MVP_PUBLIC_DEPLOYMENT") != "true":
+        return
+    if not session_id:
+        raise HTTPException(401, "Sesión requerida")
+    with SessionLocal() as storage:
+        for scope, limit in (("global", 30), (f"session:{session_id}", 10)):
+            used = storage.execute(text("""
+                INSERT INTO mvp_ai_quota (day, scope, used)
+                VALUES ((now() AT TIME ZONE 'America/Bogota')::date, :scope, 1)
+                ON CONFLICT (day, scope) DO UPDATE SET used = mvp_ai_quota.used + 1
+                WHERE mvp_ai_quota.used < :limit
+                RETURNING used
+            """), {"scope": scope, "limit": limit}).scalar()
+            if used is None:
+                storage.rollback()
+                raise HTTPException(429, "Límite diario de consultas de IA alcanzado")
+        storage.commit()
 LIMIT_MESSAGES = {
     "turns": "El agente alcanzó el máximo de turnos del modelo. Divide el informe en partes.",
     "tools": "El agente alcanzó el máximo de consultas analíticas. Acota los indicadores solicitados.",
@@ -90,6 +115,34 @@ def readonly_analytics_source():
 
 def get_agent_source(_: None = Depends(require_agent_auth)):
     yield from readonly_analytics_source()
+
+
+@router.post("/horizon-chat", response_model=BusinessAgentResponse)
+async def horizon_chat(body: BusinessAgentRequest,
+                       db: Session = Depends(get_db),
+                       x_conversation_session: str | None = Header(default=None)):
+    """Private scenario route. All queries run in a read-only Horizonte transaction."""
+    if not demo_ledger_enabled():
+        raise HTTPException(404, "No disponible")
+    if x_conversation_session is not None and not re.fullmatch(r"[a-f0-9]{64}", x_conversation_session):
+        raise HTTPException(400, "Sesion de conversacion invalida")
+    reserve_public_mvp_ai_call(x_conversation_session)
+    db.execute(text("SET TRANSACTION READ ONLY"))
+    analytics = PosBusinessAnalytics(db)
+    try:
+        if x_conversation_session:
+            return await conversations.run("supermercado_horizonte", x_conversation_session,
+                                           body.question.strip(), analytics)
+        return await run_business_agent(body.question.strip(), analytics)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except (AgentProviderError, AgentLimitError) as exc:
+        logger.warning("horizon_agent_fallback reason=%s", type(exc).__name__)
+        from app.services.horizon_advisor import advise_horizon
+        local = advise_horizon(body.question.strip(), analytics)
+        local.model_mode = "local_fallback"
+        local.limitations.append("El modelo externo no estuvo disponible; esta respuesta se calculó localmente.")
+        return local
 
 
 @router.post("/chat", response_model=BusinessAgentResponse)

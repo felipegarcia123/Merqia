@@ -8,11 +8,15 @@ import { RangeTab } from "./_components/RangeTab";
 import { SessionsTab } from "./_components/SessionsTab";
 import { PatrimonyTab } from "./_components/PatrimonyTab";
 import { AccountsTab } from "./_components/AccountsTab";
+import { IntelligenceTab } from "./_components/IntelligenceTab";
 
-type Tab = "latest" | "sessions" | "month" | "range" | "patrimony" | "accounts";
+type Tab = "intelligence" | "latest" | "sessions" | "month" | "range" | "patrimony" | "accounts";
+const demo = process.env.NEXT_PUBLIC_DEMO_MODE_ENABLED === "true";
+const originalLocal = process.env.NEXT_PUBLIC_ORIGINAL_LOCAL_ENABLED === "true";
+const hasIntelligence = demo || originalLocal || process.env.NEXT_PUBLIC_MVP_SINGLE_STORE_ENABLED === "true";
 
 export default function ReportsPage() {
-  const [tab, setTab] = useState<Tab>("latest");
+  const [tab, setTab] = useState<Tab>(hasIntelligence ? "intelligence" : "latest");
   return (
     <main className="reports purchase" data-module="informes">
       <Toldo module="informes" />
@@ -21,6 +25,7 @@ export default function ReportsPage() {
       </div>
       <TouchTabs ariaLabel="Vista de informes" value={tab} onChange={id => setTab(id as Tab)}
         items={[
+          ...(hasIntelligence ? [{ id: "intelligence", label: "Inteligencia", module: "informes" as const }] : []),
           { id: "latest", label: "Última jornada", module: "informes" },
           { id: "sessions", label: "Jornadas", module: "informes" },
           { id: "month", label: "Mes", module: "informes" },
@@ -29,6 +34,7 @@ export default function ReportsPage() {
           { id: "accounts", label: "Cuentas", module: "informes" },
         ]} />
       <div className="reports-body">
+        {hasIntelligence && tab === "intelligence" && <IntelligenceTab />}
         {tab === "latest" && <LatestTab />}
         {tab === "sessions" && <SessionsTab />}
         {tab === "month" && <MonthTab />}

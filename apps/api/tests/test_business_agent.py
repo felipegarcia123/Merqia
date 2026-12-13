@@ -403,6 +403,24 @@ def test_follow_up_uses_prior_answer_and_requeries_tools():
     asyncio.run(scenario())
 
 
+def test_period_clarification_retains_original_question_for_follow_up():
+    async def scenario():
+        store = AgentConversationStore()
+        first = await store.run("business-a", "a" * 64, "¿Cómo va mi negocio?", FakeAnalytics(),
+                                model_override=ScriptedModel([]))
+        assert "período" in first.answer and first.usage.model_calls == 0
+        second = ScriptedModel([[('get_sales_summary', period_args())], "Ventas verificadas: 100."])
+        result = await store.run("business-a", "a" * 64, "Este mes", FakeAnalytics(),
+                                 model_override=second)
+        assert result.tools_used == ["get_sales_summary"]
+        assert second.inputs[0][-3:] == [
+            {"role": "user", "content": "¿Cómo va mi negocio?"},
+            {"role": "assistant", "content": first.answer},
+            {"role": "user", "content": "Este mes"},
+        ]
+    asyncio.run(scenario())
+
+
 def test_sessions_businesses_expiry_and_message_bounds():
     async def scenario():
         store = AgentConversationStore()

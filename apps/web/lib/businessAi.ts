@@ -1,3 +1,5 @@
+import type { DecisionInsight, EvidenceMetric } from "@/lib/insightCenter";
+
 export type AgentReply = {
   answer: string;
   tools_used: string[];
@@ -5,6 +7,11 @@ export type AgentReply = {
   limitations: string[];
   usage: { model_calls: number; input_tokens: number; output_tokens: number; total_tokens: number };
   duration_ms: number;
+  scenario?: string | null;
+  model_mode?: "local" | "local_fallback" | "gpt-5.4-mini" | null;
+  indicators?: EvidenceMetric[];
+  insights?: DecisionInsight[];
+  suggested_questions?: string[];
 };
 
 export const TOOL_LABELS: Record<string, string> = {
@@ -16,6 +23,10 @@ export const TOOL_LABELS: Record<string, string> = {
   get_supplier_commitments: "Obligaciones con proveedores",
   get_purchase_agenda: "Agenda de compras",
   get_daily_commercial_report: "Informe diario",
+  get_commercial_intelligence: "Inteligencia comercial",
+  get_decision_insights: "Insight Engine",
+  get_synthetic_aggregate_insights: "Agregados sintéticos",
+  get_horizon_local_diagnosis: "Diagnóstico local",
 };
 
 export function bogotaToday(now = new Date()): string {
@@ -24,13 +35,20 @@ export function bogotaToday(now = new Date()): string {
   }).format(now);
 }
 
-export function suggestedQuestions(day: string) {
+export function suggestedQuestions(horizon = false) {
+  if (horizon) return [
+    { title: "Diagnóstico", question: "¿Cuál es el diagnóstico comercial de estos 60 días?" },
+    { title: "Concentración", question: "¿Qué productos concentran las ventas?" },
+    { title: "Categoría Super", question: "¿Cómo se comporta la rentabilidad de Super?" },
+    { title: "Inventario", question: "¿Qué capital está en baja rotación?" },
+    { title: "Proveedores", question: "¿Hay ahorros demostrables con proveedores?" },
+  ];
   return [
-    { title: "Ventas", question: `¿Cuánto vendimos el ${day}?` },
-    { title: "Rentabilidad", question: `¿Cuál fue la ganancia bruta el ${day} y qué limitaciones tiene el cálculo?` },
-    { title: "Inventario", question: "¿Qué productos tienen stock bajo?" },
-    { title: "Productos", question: `¿Cuáles fueron los productos más vendidos el ${day}?` },
-    { title: "Proveedores", question: `¿Qué obligaciones con proveedores hay entre ${day} y ${day}?` },
+    { title: "Mi negocio", question: "¿Cómo va mi negocio este mes?" },
+    { title: "Más vendidos", question: "¿Cuáles son mis productos más vendidos este mes?" },
+    { title: "Reposición", question: "¿Qué productos debería reponer?" },
+    { title: "Recomendaciones", question: "¿Qué recomendaciones me darías para mejorar mi negocio este mes?" },
+    { title: "Atención", question: "¿Qué situaciones requieren mi atención?" },
   ];
 }
 
@@ -38,6 +56,9 @@ export function isAgentReply(value: unknown): value is AgentReply {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
   const usage = item.usage as Record<string, unknown> | undefined;
+  const indicators = item.indicators;
+  const insights = item.insights;
+  const suggested = item.suggested_questions;
   return typeof item.answer === "string" && item.answer.length <= 6000
     && Array.isArray(item.tools_used) && item.tools_used.length <= 8
     && item.tools_used.every(v => typeof v === "string" && v in TOOL_LABELS)
@@ -52,5 +73,15 @@ export function isAgentReply(value: unknown): value is AgentReply {
     && item.limitations.every(v => typeof v === "string" && v.length <= 500)
     && !!usage && ["model_calls", "input_tokens", "output_tokens", "total_tokens"].every(k =>
       Number.isSafeInteger(usage[k]) && (usage[k] as number) >= 0)
+    && (item.scenario === undefined || item.scenario === null || typeof item.scenario === "string")
+    && (item.model_mode === undefined || item.model_mode === null || ["local", "local_fallback", "gpt-5.4-mini"].includes(String(item.model_mode)))
+    && (indicators === undefined || (Array.isArray(indicators) && indicators.length <= 8
+      && indicators.every(v => v && typeof v.label === "string" && typeof v.value === "string" && typeof v.unit === "string")))
+    && (insights === undefined || (Array.isArray(insights) && insights.length <= 3
+      && insights.every(v => v && typeof v.id === "string" && typeof v.title === "string"
+        && typeof v.recommendation === "string" && typeof v.limitations === "string"
+        && typeof v.sample_size === "number" && Array.isArray(v.evidence))))
+    && (suggested === undefined || (Array.isArray(suggested) && suggested.length <= 5
+      && suggested.every(v => typeof v === "string" && v.length <= 160)))
     && typeof item.duration_ms === "number" && Number.isFinite(item.duration_ms) && item.duration_ms >= 0;
 }

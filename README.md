@@ -1,94 +1,53 @@
-# POS Colombia — Foundation + POS MVP
+# Compre Fácil
 
-Vertical slice API-first para un punto de venta minorista: varias ventas abiertas persistentes, búsqueda/escaneo HID, inventario por ledger, sesión de caja y checkout transaccional.
+MVP de punto de venta y análisis comercial con Next.js, FastAPI y PostgreSQL.
+La aplicación presenta un único supermercado con **datos de demostración**:
+7.676 productos con sus códigos de barras y un escenario comercial simulado
+de 60 días, del 12 de octubre al 10 de diciembre de 2026. La base histórica
+original y sus respaldos permanecen separados.
 
-## Arquitectura
+## Ejecución local
 
-```text
-apps/
-  web/       Next.js + React + TypeScript (cliente táctil)
-  api/       FastAPI + SQLAlchemy (API y dominio)
-  android/   placeholder del futuro adaptador SUNMI
-packages/
-  ui/        espacio para componentes compartidos
-  types/     contratos TypeScript compartidos
-  config/    configuración compartida futura
-database/
-  migrations/  migraciones Alembic
-```
-
-La API es la fuente de verdad. `sales` conserva tanto borradores (`OPEN`) como ventas finalizadas. Los artículos guardan snapshots de nombre, precio y costo. El inventario actual se deriva de la suma de cantidades firmadas en `inventory_movements` (entradas positivas, salidas negativas). Los pagos y movimientos físicos de caja son conceptos separados.
-
-## Ejecutar en Windows 11
-
-Requisitos: Docker Desktop con Docker Compose.
+En Windows, con Docker Desktop y Tailscale ya configurados:
 
 ```powershell
-Copy-Item .env.example .env
-docker compose up --build
+& .\scripts\start-original-local.ps1 -NoBrowser
 ```
 
-Abra <http://localhost:3000>. La API y su documentación estarán en <http://localhost:8000/docs>. La migración y el seed se ejecutan automáticamente al iniciar la API.
+La web se abre en `http://localhost:3001`. Para publicar cambios locales use
+`-Rebuild`. La API y las bases no publican puertos. No ejecute `docker compose
+down -v` ni regenere el catálogo. El laboratorio de `3003` queda detenido.
 
-Para reiniciar completamente los datos de demostración:
+## Indicadores de referencia
 
-```powershell
-docker compose down -v
-docker compose up --build
-```
+El escenario validado contiene 6.495 tickets en 60 fechas consecutivas,
+COP $147.726.066 de ventas brutas, COP $147.481.966 de ventas netas y
+COP $36.459.863 de utilidad bruta. Los 60 cierres de caja tienen diferencia
+cero. El inventario inicial es supuesto, por lo que capital, cobertura y
+reposición son indicadores de demostración, no evidencia de existencias reales.
 
-## Venta de prueba
+## Despliegue
 
-1. En la venta inicial escriba `7702004001234` y pulse Enter. También puede buscar por nombre y tocar un resultado.
-2. Escanee otra vez para incrementar la cantidad, o use los botones `−` y `+`.
-3. Cree tantas ventas como necesite con **Nueva venta** y alterne entre pestañas.
-4. Elija efectivo, tarjeta o transferencia. Para efectivo ingrese el dinero recibido.
-5. Pulse **COBRAR**. En desarrollo se usa `MockHardwareService`; sólo registra la impresión y apertura del cajón en la consola.
+`vercel.json` define un frontend Next.js público y un backend FastAPI privado
+mediante Vercel Services. El backend usa una base Neon exclusiva de demostración,
+con conexión PostgreSQL cifrada y `NullPool`. La sesión web se firma con una
+clave del servidor y el contexto del chat se persiste en Neon. El acceso por
+código, el token interno del backend y el límite diario de consultas de IA se
+exigen en el despliegue público. No se habilita el acceso automático de localhost.
 
-La primera venta en efectivo abre automáticamente una caja con saldo inicial cero para que el demo sea inmediato. La API, usada directamente, exige abrirla explícitamente en `POST /api/v1/cash-sessions/open`.
+Antes de publicar, hay que cargar en Neon una copia depurada del escenario,
+aplicar `demo/mvp_neon_sessions.sql` y configurar en Vercel las variables
+`DATABASE_URL`, `MVP_API_TOKEN`, `MVP_PUBLIC_DEPLOYMENT=true`,
+`MVP_SINGLE_STORE_ENABLED=true`, `NEXT_PUBLIC_MVP_SINGLE_STORE_ENABLED=true`,
+`DEMO_ACCESS_ENABLED=true`, `BUSINESS_AI_UI_ACCESS_CODE`,
+`BUSINESS_AI_SESSION_SECRET`, `COMMERCIAL_HORIZON_ENABLED=true`,
+`HORIZON_AGENT_REAL_ENABLED=true` y `BUSINESS_AGENT_OPENAI_API_KEY`.
+Las credenciales sólo se guardan como secretos de entorno. No exporte
+`demo/.runtime`, la base histórica original ni respaldos.
 
-## Productos seed
+## Validación
 
-| Código | Producto | Precio |
-|---|---|---:|
-| 7702004001234 | Café colombiano 500 g | $18.500 |
-| 7702011000015 | Leche entera 1 L | $4.800 |
-| 7702020000451 | Pan tajado | $7.200 |
-| 7702030000786 | Chocolate de mesa | $9.500 |
-| 7702040000990 | Agua 600 ml | $2.500 |
-
-## Garantías y límites del MVP
-
-- El checkout toma bloqueos de fila, valida existencia y confirma pago, ledger, caja y estado en una única transacción PostgreSQL.
-- Sólo efectivo genera `cash_movements`; tarjeta y transferencia siguen registrados en `payments`.
-- No incluye autenticación, impuestos/factura electrónica, devoluciones, cierre UI de caja ni hardware real.
-- `ElectronicInvoiceProvider` y `HardwareService` son contratos, sin dependencia de Alegra o SUNMI.
-- Para mayor escala, el saldo del ledger podrá proyectarse en una vista materializada sin alterar el modelo de dominio.
-
-## Facturación electrónica (Alegra) — primera fase
-
-Base para convertir una `Sale COMPLETED` en factura electrónica vía Alegra (`https://api.alegra.com/api/v1`, Basic Auth `email:token`). Deshabilitada por defecto y sin generación automática desde checkout — la emisión es siempre manual/controlada mientras se valida contra la cuenta real.
-
-Variables de entorno (`.env`, nunca se hardcodean ni se loguean):
-
-```
-ALEGRA_ENABLED=false
-ALEGRA_API_URL=https://api.alegra.com/api/v1
-ALEGRA_EMAIL=
-ALEGRA_TOKEN=
-ALEGRA_NUMBER_TEMPLATE_ID=
-```
-
-`ALEGRA_NUMBER_TEMPLATE_ID` debe ser el `id` de una numeración existente con `isElectronic: true` (`GET /number-templates?documentType=invoice` en la cuenta real) — el POS nunca crea una numeración.
-
-Antes de emitir una factura, cada producto que se quiera facturar necesita mapeo explícito (`PATCH /products/{id}/alegra-mapping` con `alegra_item_id`/`alegra_tax_id`); no hay sincronización masiva de catálogo. `GET /electronic-invoices/account-audit` hace una auditoría de solo lectura de la cuenta (empresa, numeraciones, impuestos, contactos/items/facturas de muestra) sin crear nada.
-
-## Pruebas locales del backend
-
-```powershell
-cd apps/api
-python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
-$env:PYTHONPATH = "."
-.venv\Scripts\pytest
-```
+`demo/mvp_daily_reports.py` concilia los 60 informes; `demo/insight001_contract.py`
+comprueba el motor comercial; `demo/mvp_llm_evaluate.py` ejecuta las 10
+preguntas autorizadas con límite de costo; `apps/web/scripts/mvp-final-ui.mjs`
+comprueba escritorio y móvil sin crear transacciones.
