@@ -6,10 +6,7 @@ export function proxy(request: NextRequest) {
     if (process.env.MVP_PUBLIC_ACCESS !== "true"
         || process.env.MVP_SINGLE_STORE_ENABLED !== "true"
         || process.env.DEMO_MODE_ENABLED === "true"
-        || originalLocalAutoAccessEnabled()
-        || !process.env.MVP_BACKEND_URL
-        || (process.env.MVP_API_TOKEN ?? "").length < 32
-        || (process.env.BUSINESS_AI_SESSION_SECRET ?? "").length < 32) {
+        || originalLocalAutoAccessEnabled()) {
       return NextResponse.json({ error: "Demostración no configurada." }, { status: 503,
         headers: { "Cache-Control": "no-store" } });
     }
