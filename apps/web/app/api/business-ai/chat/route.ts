@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Escribe una consulta de 3 a 600 caracteres." }, { status: 400, headers: noStoreHeaders });
     try {
       const base = process.env.MVP_BACKEND_URL
-        ? `${process.env.MVP_BACKEND_URL}/api/v1` : process.env.HORIZON_API_PROXY_URL;
+        ? `${process.env.MVP_BACKEND_URL.replace(/\/+$/, "")}/api/v1` : process.env.HORIZON_API_PROXY_URL;
       const upstream = await fetch(`${base}/agent/horizon-chat`, {
         method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(45000),
         headers: { "Content-Type": "application/json",

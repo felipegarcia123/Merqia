@@ -8,7 +8,7 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
   const unified = process.env.MVP_SINGLE_STORE_ENABLED === "true";
   const scenario = unified ? "horizonte" : request.cookies.get("cf_scenario")?.value === "horizonte" ? "horizonte" : "original";
   const base = unified && process.env.MVP_BACKEND_URL
-    ? `${process.env.MVP_BACKEND_URL}/api/v1`
+    ? `${process.env.MVP_BACKEND_URL.replace(/\/+$/, "")}/api/v1`
     : scenario === "horizonte" ? process.env.HORIZON_API_PROXY_URL : process.env.DEMO_API_PROXY_URL;
   const demoMode = demoModeEnabled();
   const expected = scenario === "horizonte" ? "http://horizon_api:8000/api/v1" : "http://api:8000/api/v1";
