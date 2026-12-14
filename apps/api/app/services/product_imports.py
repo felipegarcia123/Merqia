@@ -1,5 +1,6 @@
 import csv
 import io
+import os
 import re
 import unicodedata
 from collections import Counter
@@ -104,8 +105,9 @@ def _csv(request: ProductImportRequest) -> tuple[str, list[str], list[dict[str, 
             clean = {str(key).strip(): (value or "").strip() for key, value in row.items()}
             if any(clean.values()):
                 rows.append(clean)
-            if len(rows) > MAX_ROWS:
-                raise HTTPException(413, "El CSV supera el límite de 20.000 filas")
+            limit = 50 if os.getenv("MVP_PUBLIC_DEPLOYMENT") == "true" else MAX_ROWS
+            if len(rows) > limit:
+                raise HTTPException(413, f"El CSV supera el límite de {limit} filas")
         return delimiter, headers, rows
     except (csv.Error, UnicodeError):
         raise HTTPException(422, "El archivo CSV está corrupto o tiene una codificación inválida")

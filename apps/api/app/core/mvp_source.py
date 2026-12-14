@@ -15,6 +15,6 @@ def demo_ledger_enabled() -> bool:
     ):
         return True
     return (os.getenv("MVP_PUBLIC_DEPLOYMENT") == "true"
-            and bool(url.host) and (url.host == "neon.tech" or url.host.endswith(".neon.tech"))
-            and url.database not in {"comprefacil_original", "postgres"}
+            and url.host == "ep-lingering-dew-awdzl8ih-pooler.c-12.us-east-1.aws.neon.tech"
+            and url.database == "comprefacil" and url.username == "comprefacil_owner"
             and len(os.getenv("MVP_API_TOKEN", "")) >= 32)

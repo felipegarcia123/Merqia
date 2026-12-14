@@ -1,6 +1,7 @@
 from datetime import date
+import os
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
@@ -27,4 +28,8 @@ async def preview(request: Request, db: Session = Depends(get_db)):
 
 @router.post("/confirm", response_model=CountConfirmOut, status_code=201)
 def confirm(body: CountConfirmIn, db: Session = Depends(get_db)):
+    if os.getenv("MVP_PUBLIC_DEPLOYMENT") == "true" and (
+        len(body.rows) > 50 or any(row.physical_count > 10000 for row in body.rows)
+    ):
+        raise HTTPException(413, "Conteo demasiado grande para la demostración pública")
     return confirm_count(db, body)

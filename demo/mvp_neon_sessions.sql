@@ -15,3 +15,10 @@ CREATE TABLE IF NOT EXISTS mvp_ai_quota (
   used integer NOT NULL CHECK (used >= 0),
   PRIMARY KEY (day, scope)
 );
+
+CREATE TABLE IF NOT EXISTS mvp_api_quota (
+  day date NOT NULL,
+  scope text NOT NULL,
+  used integer NOT NULL CHECK (used >= 0),
+  PRIMARY KEY (day, scope)
+);

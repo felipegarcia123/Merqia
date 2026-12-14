@@ -1,5 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
+import os
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -125,6 +126,8 @@ def list_movements(product_id: UUID | None = None,
 
 @router.post("/adjustments", response_model=InventoryAdjustmentOut, status_code=201)
 def adjustment(body: InventoryAdjustmentIn, db: Session = Depends(get_db)):
+    if os.getenv("MVP_PUBLIC_DEPLOYMENT") == "true" and abs(body.quantity_delta) > 1000:
+        raise HTTPException(413, "Ajuste demasiado grande para la demostración pública")
     movement, product_name, balance = create_adjustment(
         db, body.product_id, body.quantity_delta, body.reason)
     return InventoryAdjustmentOut(movement=movement_out(movement, product_name),

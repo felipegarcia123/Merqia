@@ -6,6 +6,8 @@ const noStore = { "Cache-Control": "no-store" };
 
 async function forward(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const unified = process.env.MVP_SINGLE_STORE_ENABLED === "true";
+  const publicDemo = unified && process.env.MVP_PUBLIC_DEPLOYMENT === "true"
+    && process.env.MVP_PUBLIC_ACCESS === "true";
   const scenario = unified ? "horizonte" : request.cookies.get("cf_scenario")?.value === "horizonte" ? "horizonte" : "original";
   const base = unified && process.env.MVP_BACKEND_URL
     ? `${process.env.MVP_BACKEND_URL.replace(/\/+$/, "")}/api/v1`
@@ -16,7 +18,7 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
       && (!process.env.MVP_BACKEND_URL || (process.env.MVP_API_TOKEN ?? "").length < 32)) {
     return NextResponse.json({ error: "Backend no configurado." }, { status: 503, headers: noStore });
   }
-  if ((!demoMode && process.env.DEMO_ACCESS_ENABLED !== "true") || (!unified && base !== expected)
+  if ((!publicDemo && !demoMode && process.env.DEMO_ACCESS_ENABLED !== "true") || (!unified && base !== expected)
       || (unified && (!base || (!process.env.MVP_BACKEND_URL && !base.startsWith("https://") && base !== expected)))) {
     return NextResponse.json({ error: "No disponible." }, { status: 404, headers: noStore });
   }
@@ -24,7 +26,7 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
   if (originalLocalAutoAccessEnabled() && !originalLocalRequestAllowed(request) && !protectedEdge) {
     return NextResponse.json({ error: "Acceso local requerido." }, { status: 403, headers: noStore });
   }
-  if (!demoMode && !protectedEdge && !validDemoAccess(request.cookies.get(DEMO_COOKIE)?.value)) {
+  if (!publicDemo && !demoMode && !protectedEdge && !validDemoAccess(request.cookies.get(DEMO_COOKIE)?.value)) {
     return NextResponse.json({ error: "Acceso a la demo requerido." }, { status: 401, headers: noStore });
   }
   const { path } = await context.params;

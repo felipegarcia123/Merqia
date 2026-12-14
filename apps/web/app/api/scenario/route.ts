@@ -5,9 +5,12 @@ export const runtime = "nodejs";
 const noStore = { "Cache-Control": "no-store" };
 
 function authorized(request: NextRequest) {
-  return process.env.DEMO_ACCESS_ENABLED === "true"
-    && (!originalLocalAutoAccessEnabled() || originalLocalRequestAllowed(request) || originalProtectedEdgeRequest(request))
-    && (originalProtectedEdgeRequest(request) || validDemoAccess(request.cookies.get(DEMO_COOKIE)?.value));
+  return (process.env.MVP_PUBLIC_DEPLOYMENT === "true"
+      && process.env.MVP_PUBLIC_ACCESS === "true"
+      && process.env.MVP_SINGLE_STORE_ENABLED === "true")
+    || (process.env.DEMO_ACCESS_ENABLED === "true"
+      && (!originalLocalAutoAccessEnabled() || originalLocalRequestAllowed(request) || originalProtectedEdgeRequest(request))
+      && (originalProtectedEdgeRequest(request) || validDemoAccess(request.cookies.get(DEMO_COOKIE)?.value)));
 }
 
 export async function GET(request: NextRequest) {

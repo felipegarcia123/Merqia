@@ -10,12 +10,15 @@ const SESSION_SECONDS = 60 * 60 * 8;
 
 export function horizonAiRequest(request: NextRequest): boolean {
   const unified = process.env.MVP_SINGLE_STORE_ENABLED === "true";
+  const publicDemo = unified && process.env.MVP_PUBLIC_DEPLOYMENT === "true"
+    && process.env.MVP_PUBLIC_ACCESS === "true"
+    && (process.env.BUSINESS_AI_SESSION_SECRET ?? "").length >= 32;
   return (unified || originalLocalAutoAccessEnabled())
     && (process.env.MVP_PUBLIC_DEPLOYMENT !== "true"
       || (!!process.env.MVP_BACKEND_URL && (process.env.MVP_API_TOKEN ?? "").length >= 32))
     && !!(process.env.MVP_BACKEND_URL || process.env.HORIZON_API_PROXY_URL)
     && (unified || request.cookies.get("cf_scenario")?.value === "horizonte")
-    && (originalProtectedEdgeRequest(request)
+    && (publicDemo || originalProtectedEdgeRequest(request)
       || (originalLocalRequestAllowed(request)
         && validDemoAccess(request.cookies.get(DEMO_COOKIE)?.value))
       || (unified && validDemoAccess(request.cookies.get(DEMO_COOKIE)?.value)));
