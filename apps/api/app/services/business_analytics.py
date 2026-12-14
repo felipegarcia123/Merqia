@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.enums import PurchaseStatus, SaleStatus
 from app.core.config import settings
+from app.core.mvp_source import demo_ledger_enabled
 from app.schemas.commercial_intelligence import CommercialIntelligence
 from app.schemas.insight_center import InsightCenter
 from app.services.commercial_intelligence import commercial_intelligence
@@ -76,8 +77,7 @@ class PosBusinessAnalytics:
                     and settings.business_agent_real_aggregates_only and target.host == "db"
                     and target.database == "comprefacil_original"
                     and target.username == "original_agent_read")
-        horizon = (settings.commercial_horizon_enabled and target.host == "horizon_db"
-                   and target.database == "horizonte_simulado" and target.username == "horizonte_admin")
+        horizon = demo_ledger_enabled()
         if not (synthetic or original or horizon):
             raise ValueError("Inteligencia comercial del agente no disponible")
         return commercial_intelligence(self.db, date_from, date_to, synthetic_only=synthetic or horizon,
@@ -85,9 +85,7 @@ class PosBusinessAnalytics:
 
     def insight_center(self, date_from: date, date_to: date,
                        category_code: str | None = None) -> InsightCenter:
-        target = make_url(settings.business_agent_database_url or settings.database_url)
-        if not (settings.commercial_horizon_enabled and target.host == "horizon_db"
-                and target.database == "horizonte_simulado" and target.username == "horizonte_admin"):
+        if not demo_ledger_enabled():
             raise ValueError("Centro de decisiones no disponible para este negocio")
         return build_insight_center(self.db, date_from, date_to, category_code)
 
