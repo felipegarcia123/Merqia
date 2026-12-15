@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -22,9 +23,12 @@ from app.schemas.business_agent import (AgentTokenUsage, AnalyzedPeriod,
 from app.services.business_analytics import BusinessAnalyticsSource
 from app.services.business_daily_report import build_daily_commercial_report
 from app.schemas.insight_center import InsightCenter
+from app.services.horizon_quick_answers import quick_answer
 from app.services.horizon_advisor import (FIRST as HORIZON_FIRST, LAST as HORIZON_LAST,
     _range as horizon_range, _topics as horizon_topics, advise_horizon, safe_horizon_intent)
 
+
+logger = logging.getLogger(__name__)
 
 INSTRUCTIONS = """Eres el asistente analitico de un comercio. Responde en espanol claro.
 Antes de afirmar cualquier cifra, producto, proveedor o hecho comercial, consulta las herramientas.
@@ -543,6 +547,13 @@ async def run_business_agent(question: str, analytics: BusinessAnalyticsSource,
     except ValueError:
         return _plain_reply("La fecha no es válida. Usa DD/MM/YYYY, por ejemplo 18/10/2026.")
     if settings.commercial_horizon_enabled and model_override is None:
+        try:
+            direct = quick_answer(normalized, analytics, history or [])
+        except Exception:  # a direct answer is an optimisation: never let it break the chat
+            logger.exception("horizon_quick_answer_failed")
+            direct = None
+        if direct is not None:
+            return direct
         start, end = horizon_range(normalized, history or [])
         if end < HORIZON_FIRST or start > HORIZON_LAST:
             local = advise_horizon(normalized, analytics, history)

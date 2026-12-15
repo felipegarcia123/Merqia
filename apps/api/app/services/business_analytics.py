@@ -4,6 +4,8 @@ The POS adapter delegates financial and inventory rules to existing services.
 It does not open its own connection, commit, or call external providers.
 """
 
+import re
+import unicodedata
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from typing import Protocol
@@ -82,6 +84,21 @@ class PosBusinessAnalytics:
             raise ValueError("Inteligencia comercial del agente no disponible")
         return commercial_intelligence(self.db, date_from, date_to, synthetic_only=synthetic or horizon,
                                        synthetic_prefix="SIM-HOR-%" if horizon else "SIM-AI001-%")
+
+    def catalog_matches(self, text: str, limit: int = 5) -> list[str]:
+        """Catalog names sharing a word with `text` (case and accents ignored), most words first."""
+        def plain(value: str) -> str:
+            return "".join(char for char in unicodedata.normalize("NFD", value.lower())
+                           if unicodedata.category(char) != "Mn")
+        words = [word for word in re.findall(r"[a-z0-9]+", plain(text)) if len(word) >= 3][:4]
+        if not words:
+            return []
+        scored = []
+        for name in self.db.scalars(select(Product.name)):
+            hits = sum(1 for word in words if word in plain(name))
+            if hits:
+                scored.append((-hits, name))
+        return [name for _, name in sorted(scored)[:limit]]
 
     def insight_center(self, date_from: date, date_to: date,
                        category_code: str | None = None) -> InsightCenter:
