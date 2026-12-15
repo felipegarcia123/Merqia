@@ -136,9 +136,21 @@ async def horizon_chat(body: BusinessAgentRequest,
         raise HTTPException(404, "No disponible")
     if x_conversation_session is not None and not re.fullmatch(r"[a-f0-9]{64}", x_conversation_session):
         raise HTTPException(400, "Sesion de conversacion invalida")
-    reserve_public_mvp_ai_call(x_conversation_session)
+    quota_exhausted = False
+    try:
+        reserve_public_mvp_ai_call(x_conversation_session)
+    except HTTPException as exc:
+        if exc.status_code != 429:
+            raise
+        # The daily cap protects the paid model only: the local advisor costs nothing,
+        # so a demo never ends in an error screen once the quota runs out.
+        quota_exhausted = True
     db.execute(text("SET TRANSACTION READ ONLY"))
     analytics = PosBusinessAnalytics(db)
+    if quota_exhausted:
+        logger.warning("horizon_agent_fallback reason=daily_quota")
+        return _local_horizon_answer(body.question.strip(), analytics,
+            "Se alcanzó el límite diario del modelo externo; esta respuesta se calculó localmente.")
     try:
         if x_conversation_session:
             return await conversations.run("supermercado_horizonte", x_conversation_session,
@@ -148,11 +160,17 @@ async def horizon_chat(body: BusinessAgentRequest,
         raise HTTPException(400, str(exc)) from exc
     except (AgentProviderError, AgentLimitError) as exc:
         logger.warning("horizon_agent_fallback reason=%s", type(exc).__name__)
-        from app.services.horizon_advisor import advise_horizon
-        local = advise_horizon(body.question.strip(), analytics)
-        local.model_mode = "local_fallback"
-        local.limitations.append("El modelo externo no estuvo disponible; esta respuesta se calculó localmente.")
-        return local
+        return _local_horizon_answer(body.question.strip(), analytics,
+            "El modelo externo no estuvo disponible; esta respuesta se calculó localmente.")
+
+
+def _local_horizon_answer(question: str, analytics: BusinessAnalyticsSource,
+                          reason: str) -> BusinessAgentResponse:
+    from app.services.horizon_advisor import advise_horizon
+    local = advise_horizon(question, analytics)
+    local.model_mode = "local_fallback"
+    local.limitations.append(reason)
+    return local
 
 
 @router.post("/chat", response_model=BusinessAgentResponse)
