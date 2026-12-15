@@ -37,7 +37,7 @@ export function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   if (demoModeEnabled()) return NextResponse.json({ error: "No se requiere código en modo demo." }, { status: 404, headers: noStoreHeaders });
   const config = aiConfig();
-  if (!config.enabled) return NextResponse.json({ error: "Comprefácil AI no está disponible." }, { status: 404, headers: noStoreHeaders });
+  if (!config.enabled) return NextResponse.json({ error: "Merqia IA no está disponible." }, { status: 404, headers: noStoreHeaders });
   if (!sameOrigin(request)) return NextResponse.json({ error: "Solicitud no permitida." }, { status: 403, headers: noStoreHeaders });
   const body: unknown = await request.json().catch(() => null);
   const code = body && typeof body === "object" && "code" in body ? (body as { code: unknown }).code : null;
@@ -64,7 +64,7 @@ export function PATCH(request: NextRequest) {
       maxAge: 60 * 60 * 8 });
     return response;
   }
-  if (!config.enabled) return NextResponse.json({ error: "Comprefácil AI no está disponible." }, { status: 404, headers: noStoreHeaders });
+  if (!config.enabled) return NextResponse.json({ error: "Merqia IA no está disponible." }, { status: 404, headers: noStoreHeaders });
   if (!sameOrigin(request)) return NextResponse.json({ error: "Solicitud no permitida." }, { status: 403, headers: noStoreHeaders });
   if (demoModeEnabled()) {
     const actor = demoActor(config);

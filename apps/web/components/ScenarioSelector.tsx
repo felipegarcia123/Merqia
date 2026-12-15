@@ -31,7 +31,7 @@ export function ScenarioSelector() {
     <span className="ui-scenario__caption">Negocio</span>
     <select aria-label="Seleccionar negocio" value={scenario} disabled={switching}
       onChange={event => void change(event.target.value as Scenario)}>
-      <option value="original">Comprefácil · Original</option>
+      <option value="original">Merqia · Original</option>
       <option value="horizonte">Horizonte · Simulado</option>
     </select>
   </label>;

@@ -596,7 +596,7 @@ async def run_business_agent(question: str, analytics: BusinessAnalyticsSource,
         agent_input = [*prior, {"role": "user", "content": normalized}] if prior else normalized
     context = AgentContext(analytics=analytics, max_tool_calls=tool_limit,
                            focus_topics=horizon_topics(normalized, prior) if settings.commercial_horizon_enabled else [])
-    agent = Agent[AgentContext](name="Analista Comprefacil", instructions=HORIZON_INSTRUCTIONS if settings.commercial_horizon_enabled else INSTRUCTIONS,
+    agent = Agent[AgentContext](name="Analista Merqia", instructions=HORIZON_INSTRUCTIONS if settings.commercial_horizon_enabled else INSTRUCTIONS,
         model=model_override or settings.business_agent_model,
         tools=[get_commercial_intelligence] if real_aggregate else
               [get_synthetic_aggregate_insights] if settings.commercial_horizon_enabled else TOOLS,

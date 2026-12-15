@@ -46,12 +46,12 @@ export async function POST(request: NextRequest) {
         { status: 502, headers: noStoreHeaders });
     }
   }
-  if (!config.enabled) return NextResponse.json({ error: "Comprefácil AI no está disponible." }, { status: 404, headers: noStoreHeaders });
+  if (!config.enabled) return NextResponse.json({ error: "Merqia IA no está disponible." }, { status: 404, headers: noStoreHeaders });
   if (!sameOrigin(request)) return NextResponse.json({ error: "Solicitud no permitida." }, { status: 403, headers: noStoreHeaders });
   const demoMode = demoModeEnabled();
   const cookie = request.cookies.get(AI_COOKIE)?.value;
   if (!demoMode && !validAiSession(cookie, config.sessionSecret)) {
-    return NextResponse.json({ error: "La sesión de Comprefácil AI terminó. Ingresa de nuevo." }, { status: 401, headers: noStoreHeaders });
+    return NextResponse.json({ error: "La sesión de Merqia IA terminó. Ingresa de nuevo." }, { status: 401, headers: noStoreHeaders });
   }
   const actor = demoMode ? demoActor(config) : config.sharedQuotaEnabled ? aiActorForSession(cookie, config) : null;
   if (demoMode && !actor) return NextResponse.json({ error: "Actor demo no configurado." }, { status: 503, headers: noStoreHeaders });
@@ -80,7 +80,7 @@ export async function POST(request: NextRequest) {
       const specific = detail && typeof detail === "object" && "message" in detail
         && typeof detail.message === "string" ? detail.message : null;
       const message = upstream.status === 429 ? specific || "La consulta alcanzó un límite de ejecución."
-        : upstream.status === 401 || upstream.status === 503 ? "Comprefácil AI no está configurado para responder ahora."
+        : upstream.status === 401 || upstream.status === 503 ? "Merqia IA no está configurado para responder ahora."
         : "No se pudo completar la consulta. Intenta nuevamente.";
       return NextResponse.json({ error: message }, { status: upstream.status === 429 ? 429 : 502, headers: noStoreHeaders });
     }
@@ -98,7 +98,7 @@ export async function POST(request: NextRequest) {
     const timeout = error instanceof Error && error.name === "TimeoutError";
     return NextResponse.json({ error: timeout
       ? "La consulta tardó más de 45 segundos. Prueba un período más corto."
-      : "No se pudo conectar con Comprefácil AI. Intenta nuevamente." },
+      : "No se pudo conectar con Merqia IA. Intenta nuevamente." },
       { status: timeout ? 504 : 502, headers: noStoreHeaders });
   }
 }

@@ -1,3 +1,6 @@
+/** Period covered by the demo scenario (synthetic sales, 12 Oct – 10 Dec 2026). */
+export const DEMO_PERIOD: { from: string; to: string } = { from: "2026-10-12", to: "2026-12-10" };
+
 export type EvidenceMetric = { label: string; value: string; unit: string };
 export type DecisionInsight = {
   id: string; category: "inventory" | "margin" | "supplier" | "basket" | "concentration" | "anomaly";

@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import type { CenterProduct, DecisionInsight, EvidenceMetric, InsightCenter, TimeBucket } from "@/lib/insightCenter";
+import { DEMO_PERIOD, type CenterProduct, type DecisionInsight, type EvidenceMetric, type InsightCenter, type TimeBucket } from "@/lib/insightCenter";
 import { errorText } from "@/lib/format";
 
-const START = "2026-10-12";
-const END = "2026-12-10";
+const START = DEMO_PERIOD.from;
+const END = DEMO_PERIOD.to;
 const money = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
 const number = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 1 });
 const percent = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 1 });
@@ -106,7 +106,7 @@ export function HorizonDecisionCenter() {
 
   return <div className="horizon-center" aria-busy={loading}>
     <header className="horizon-center__hero">
-      <p className="horizon-eyebrow">COMPRE FÁCIL · DATOS DE DEMOSTRACIÓN</p>
+      <p className="horizon-eyebrow">MERQIA · DATOS DE DEMOSTRACIÓN</p>
       <h2>Centro de decisiones comerciales</h2>
       <p>Hallazgos calculados sobre transacciones sintéticas. Úsalos para explorar decisiones; no describen el rendimiento real del negocio original.</p>
     </header>

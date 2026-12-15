@@ -47,7 +47,7 @@ function OriginalIntelligenceTab() {
   const maxWeek = Math.max(1, ...(data?.trends.map(week => Number(week.revenue)) ?? []));
   return <div className="ui-stack intelligence">
     <p className={`intelligence-banner${!data?.synthetic ? " intelligence-banner--real" : ""}`}>{data?.synthetic ? <><strong>Supermercado Horizonte · Simulación</strong> · Las transacciones de estos 60 días son sintéticas. El catálogo procede de la copia original y no demuestra actividad real.</>
-      : <><strong>Comprefácil · Negocio original</strong> · Indicadores calculados desde el historial registrado.</>}</p>
+      : <><strong>Merqia · Negocio original</strong> · Indicadores calculados desde el historial registrado.</>}</p>
     <form className="reports-month-picker" onSubmit={event => { event.preventDefault(); void load(from, to); }}>
       <label>Desde <input type="date" value={from} onChange={event => setFrom(event.target.value)} /></label>
       <label>Hasta <input type="date" value={to} min={from} onChange={event => setTo(event.target.value)} /></label>
