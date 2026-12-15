@@ -1,4 +1,4 @@
-# Compre Fácil
+# Merqia
 
 MVP de punto de venta y análisis comercial con Next.js, FastAPI y PostgreSQL.
 La aplicación presenta un único supermercado con **datos de demostración**:
