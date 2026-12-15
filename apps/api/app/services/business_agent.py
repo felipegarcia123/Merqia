@@ -56,7 +56,7 @@ Si solo está disponible get_synthetic_aggregate_insights, limita la respuesta a
 sin inventar nombres de productos ni ahorros.
 """
 
-HORIZON_INSTRUCTIONS = """Analizas exclusivamente los datos de demostración de Compre Fácil en español.
+HORIZON_INSTRUCTIONS = """Analizas exclusivamente los datos de demostración de Merqia en español.
 Usa get_synthetic_aggregate_insights antes de afirmar cualquier cifra. El período base es
 2026-10-12 a 2026-12-10 (60 días); para seguimientos conserva el período y tema del diálogo
 salvo que el usuario indique otro. Vuelve a consultar la herramienta en cada turno.
@@ -587,7 +587,7 @@ async def run_business_agent(question: str, analytics: BusinessAnalyticsSource,
         for item in prior:
             if item["role"] == "user":
                 safe_prior.append({"role": "user", "content": item["content"] if
-                    item["content"].startswith("Consulta de demostración de Compre Fácil.")
+                    item["content"].startswith("Consulta de demostración de Merqia.")
                     else safe_horizon_intent(item["content"], seen)})
             seen.append(item)
         safe_question = safe_horizon_intent(normalized, prior)

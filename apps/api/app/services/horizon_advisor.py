@@ -184,7 +184,7 @@ def safe_horizon_intent(question: str, history: list[dict[str, str]] | None = No
         flags.append("evaluar_ahorro")
     if re.search(r"\b(producto|proveedor|nombre|cual|cuales)\b", plain):
         flags.append("identidad_no_disponible_en_agregados")
-    return (f"Consulta de demostración de Compre Fácil. Objetivo exacto: {objective}. Temas: {topics}. Categoría: {category}. "
+    return (f"Consulta de demostración de Merqia. Objetivo exacto: {objective}. Temas: {topics}. Categoría: {category}. "
             f"Período: {start} a {end}. Enfoques: {','.join(flags) or 'diagnostico'}. "
             "Responde sólo con indicadores de la herramienta y sus límites.")
 
@@ -212,7 +212,7 @@ def advise_horizon(question: str, analytics: BusinessAnalyticsSource,
     summary = center.summary
     topics = _topics(question, prior)
     sample = f"{summary.tickets:,}".replace(",", ".")
-    intro = (f"### Compre Fácil · datos de demostración\nPeríodo: {date_from} a {date_to}"
+    intro = (f"### Merqia · datos de demostración\nPeríodo: {date_from} a {date_to}"
              + (f" · categoría {center.category_performance[0].name}" if category and center.category_performance else "")
              + f". Muestra: {sample} tickets.")
     indicators: list[EvidenceMetric] = []

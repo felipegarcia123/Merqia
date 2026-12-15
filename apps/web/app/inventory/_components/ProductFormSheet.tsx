@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Sheet, TouchButton } from "@/components/ui";
-import { errorText, formatQuantity } from "@/lib/format";
+import { errorText, formatQuantity, parseMoneyInput, preciseMoney } from "@/lib/format";
 import type { InventoryDetail, OperationalCategory, ProductInput, Supplier } from "@/lib/types";
 
 const blank: ProductInput = { barcode: "", name: "", category_id: null, supplier_id: null, purchase_cost: "0", sale_price: "", initial_stock: 0, minimum_stock: 0, unit: "unidad", description: "", active: true };
@@ -35,13 +35,18 @@ export function ProductFormSheet({ target, categories, suppliers, onClose, onSav
     } : blank);
   }, [target]);
 
+  const salePrice = parseMoneyInput(String(form.sale_price));
+  const purchaseCost = String(form.purchase_cost).trim() ? parseMoneyInput(String(form.purchase_cost)) : 0;
+  const valid = form.name.trim().length > 0 && salePrice !== null && salePrice > 0 && purchaseCost !== null;
+
   function field<K extends keyof ProductInput>(key: K, value: ProductInput[K]) { setForm(current => ({ ...current, [key]: value })); }
 
   async function submit() {
-    if (!form.name.trim() || Number(form.sale_price) <= 0) return;
+    if (!valid || salePrice === null) return;
     setBusy(true); setError("");
     // No code = a product sold by name (eggs, loose items). Never a made-up code.
-    const body = { ...form, barcode: (form.barcode ?? "").trim() || null };
+    // Amounts go to the API as plain decimals: "1.500" typed in Colombia is 1500, never 1,5.
+    const body = { ...form, barcode: (form.barcode ?? "").trim() || null, sale_price: String(salePrice), purchase_cost: String(purchaseCost ?? 0) };
     try {
       if (editing && target) await update(target.id, body);
       else await create({ ...body, initial_stock: form.initial_stock ?? 0 });
@@ -49,7 +54,6 @@ export function ProductFormSheet({ target, categories, suppliers, onClose, onSav
     } catch (cause) { setError(errorText(cause)); } finally { setBusy(false); }
   }
 
-  const valid = form.name.trim().length > 0 && Number(form.sale_price) > 0;
 
   return (
     <Sheet open={target !== undefined} title={editing ? "Editar producto" : "Nuevo producto"} persistent module="inventario" onClose={onClose}>
@@ -72,8 +76,10 @@ export function ProductFormSheet({ target, categories, suppliers, onClose, onSav
             {suppliers.map(supplier => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
           </select>
         </label>
-        <label className="ui-field"><span>Costo de referencia</span><input type="number" min="0" step="any" value={form.purchase_cost} onChange={event => field("purchase_cost", event.target.value)} /></label>
-        <label className="ui-field"><span>Precio de venta *</span><input type="number" min="0.01" step="any" value={form.sale_price} onChange={event => field("sale_price", event.target.value)} /></label>
+        <label className="ui-field"><span>Costo de referencia</span><input inputMode="decimal" placeholder="$ 0" value={form.purchase_cost} aria-invalid={purchaseCost === null} onChange={event => field("purchase_cost", event.target.value)} />
+          <small className="inventory-form-hint">{purchaseCost === null ? "Escribe solo números, por ejemplo 1.500" : `Se guardará como ${preciseMoney.format(purchaseCost)}`}</small></label>
+        <label className="ui-field"><span>Precio de venta *</span><input inputMode="decimal" placeholder="$ 0" value={form.sale_price} aria-invalid={String(form.sale_price).trim() !== "" && salePrice === null} onChange={event => field("sale_price", event.target.value)} />
+          {String(form.sale_price).trim() !== "" && <small className="inventory-form-hint">{salePrice === null ? "Escribe solo números, por ejemplo 1.500" : `Se guardará como ${preciseMoney.format(salePrice)}`}</small>}</label>
 
         <p className="inventory-form-section">Inventario</p>
         {editing ? (

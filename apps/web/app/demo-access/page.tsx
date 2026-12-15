@@ -16,10 +16,10 @@ export default function DemoAccessPage() {
     try {
       const response = await fetch("/api/demo-access", { method: "POST", cache: "no-store",
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
-      if (!response.ok) throw new Error(response.status === 401 ? "Código incorrecto." : "No fue posible abrir Compre Fácil.");
+      if (!response.ok) throw new Error(response.status === 401 ? "Código incorrecto." : "No fue posible abrir Merqia.");
       window.location.replace("/");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "No fue posible abrir Compre Fácil.");
+      setError(cause instanceof Error ? cause.message : "No fue posible abrir Merqia.");
       setBusy(false);
     }
   }
@@ -27,9 +27,9 @@ export default function DemoAccessPage() {
   return <main className="demo-access">
     <section className="demo-access__card">
     <img src="/icons/icon-192.png" width="64" height="64" alt="" />
-    <h1>Compre Fácil</h1>
+    <h1>Merqia</h1>
     {originalLocal ? <p>Ejecuta <code>.\scripts\start-original-local.ps1</code> para abrir tu sesión local automáticamente.</p> : <>
-    <p>Ingresa el código de acceso para abrir Compre Fácil.</p>
+    <p>Ingresa el código de acceso para abrir Merqia.</p>
     <form onSubmit={enter}>
       <label htmlFor="demo-code">Código de acceso</label>
       <input id="demo-code" type="password" autoComplete="current-password" required value={code}

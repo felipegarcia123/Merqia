@@ -53,6 +53,8 @@ type Props = {
   canCharge: boolean;
   hasItems: boolean;
   onCharge: () => void;
+  /** Why the last charge failed. Only passed when the panel lives in a Sheet: there the page notice is hidden behind it. */
+  chargeError?: string;
   onSplit: () => void;
   /** Comida a granel marked "Pago electrónico" with the cash channel chosen: COBRAR disabled. */
   granelInCash?: boolean;
@@ -75,7 +77,7 @@ type Props = {
 export function PaymentPanel(props: Props) {
   const { total, itemCount, unitCount, mode, onMode, hasCashChannel, electronicChannels, channelId, onChannel, cardType, onCardType, accounts, accountId, onAccount, received, onReceived,
     invoiceEnabled, electronicInvoice, onElectronicInvoice, recipient, onPickCustomer, customerBusy,
-    cajaOpen, busy, canCharge, hasItems, onCharge, onSplit, granelInCash, variant,
+    cajaOpen, busy, canCharge, hasItems, onCharge, chargeError, onSplit, granelInCash, variant,
     granelTotal = 0, granelSettlement = "EXTERNAL_SCALE", onGranelSettlement, posTotal = total, scaleOnly } = props;
   const hasGranel = granelTotal > 0;
   const scale = hasGranel && granelSettlement === "EXTERNAL_SCALE";
@@ -218,6 +220,7 @@ export function PaymentPanel(props: Props) {
           const [HintIcon, text] = hint;
           return <p className="pay__cta-hint" role="status"><HintIcon size={18} aria-hidden="true" />{text}</p>;
         })()}
+        {chargeError && <InlineMessage tone="danger">{chargeError}</InlineMessage>}
         <TouchButton size="cta" block loading={busy} disabled={!canCharge} onClick={onCharge} className="pay__charge">
           {busy ? "Cobrando…" : (
             <span className="pay__charge-text">

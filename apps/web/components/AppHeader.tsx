@@ -37,12 +37,12 @@ export function AppHeader() {
     <header className="ui-appbar">
       <div className="ui-appbar__inner">
         {isHome ? (
-          <Link href="/" className="ui-appbar__brand" aria-label="Compre Fácil, inicio">Compre Fácil<span className="ui-appbar__brand-dot">.</span></Link>
+          <Link href="/" className="ui-appbar__brand" aria-label="Merqia, inicio">merqia<span className="ui-appbar__brand-dot">.</span></Link>
         ) : (
           <>
             <Link href="/" className="ui-appbar__home" aria-label="Inicio">
               <House size={24} aria-hidden="true" />
-              <span className="ui-appbar__label">Compre Fácil</span>
+              <span className="ui-appbar__label">Merqia</span>
             </Link>
             <nav className="ui-appbar__nav" aria-label="Módulos">
               {MODULE_ORDER.map(id => {
@@ -59,7 +59,7 @@ export function AppHeader() {
                   </Link>
                 );
               })}
-              <Link href="/business-ai" className="ui-appbar__link ui-appbar__ai" aria-current={pathname === "/business-ai" ? "page" : undefined} aria-label="Compre Fácil AI" title="Compre Fácil AI">
+              <Link href="/business-ai" className="ui-appbar__link ui-appbar__ai" aria-current={pathname === "/business-ai" ? "page" : undefined} aria-label="Merqia IA" title="Merqia IA">
                 <Sparkles size={24} aria-hidden="true" />
                 <span className="ui-appbar__label">AI</span>
               </Link>

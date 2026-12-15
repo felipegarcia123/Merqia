@@ -7,10 +7,10 @@ import { OperationalSessionProvider } from "@/components/OperationalSessionProvi
 import { PwaRegistrar } from "@/components/PwaRegistrar";
 
 export const metadata = {
-  title: "Compre Fácil · POS",
-  description: "Gestión comercial para pequeños negocios",
-  applicationName: "Compre Fácil",
-  appleWebApp: { capable: true, title: "Compre Fácil", statusBarStyle: "default" as const },
+  title: "Merqia · Punto de venta",
+  description: "El punto de venta que te dice qué comprar, cuánto y cuánto cuesta",
+  applicationName: "Merqia",
+  appleWebApp: { capable: true, title: "Merqia", statusBarStyle: "default" as const },
   icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
 };
 

@@ -57,7 +57,7 @@ export default function HomePage() {
           <h1>Todo tu negocio, en un lugar.</h1>
           <p>Elige lo que necesitas hacer hoy.</p>
         </div>
-        <Link className="home__ai" href="/business-ai"><Sparkles size={20} aria-hidden="true" /> Compre Fácil AI <ArrowUpRight size={18} aria-hidden="true" /></Link>
+        <Link className="home__ai" href="/business-ai"><Sparkles size={20} aria-hidden="true" /> Merqia IA <ArrowUpRight size={18} aria-hidden="true" /></Link>
       </div>
       {error && (
         <InlineMessage tone="danger" title="Sin conexión con el servidor" actions={<TouchButton variant="secondary" onClick={() => void refresh()}>Reintentar</TouchButton>}>

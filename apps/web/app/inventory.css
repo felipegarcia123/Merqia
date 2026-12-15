@@ -116,3 +116,13 @@
 .audit-history { width: 100%; max-width: 560px; margin-top: var(--sp-4); text-align: left; }
 .audit-history h3 { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-2); font-family: var(--font-sans); font-size: var(--text-body); color: var(--color-ink); }
 .audit-history ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+
+/*
+ * Phones (<640): list screens scroll as a page. The fixed-height column (100dvh − chrome) left the product list
+ * 2 px tall at 360×740 and ~130 px at 390×844 once the actions, search, filters and pager took their share.
+ * Ventas and Compras keep their fixed column on purpose: COBRAR / RECIBIR stay docked.
+ */
+@media (max-width: 639px) {
+  main.sale:is(.inventory, .customers, [data-module="proveedores"]) { height: auto; min-height: calc(100dvh - var(--chrome-h)); overflow: visible; }
+  main.sale:is(.inventory, .customers, [data-module="proveedores"]) :is(.sale__body, .sale__main, .sale__cart, .inventory-cart, .sale-cart) { flex: none; min-height: auto; }
+}

@@ -28,6 +28,15 @@ router = APIRouter(prefix="/agent", tags=["experimental-business-agent"])
 logger = logging.getLogger(__name__)
 
 
+def _env_limit(name: str, default: int) -> int:
+    """Daily AI cap from the environment (raise it for a live demo without a deploy); bad values keep the default."""
+    try:
+        value = int(os.getenv(name, ""))
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
 def reserve_public_mvp_ai_call(session_id: str | None) -> None:
     """Persistent atomic daily cap for the public demo, shared by all Vercel instances."""
     if os.getenv("MVP_PUBLIC_DEPLOYMENT") != "true":
@@ -35,7 +44,8 @@ def reserve_public_mvp_ai_call(session_id: str | None) -> None:
     if not session_id:
         raise HTTPException(401, "Sesión requerida")
     with SessionLocal() as storage:
-        for scope, limit in (("global", 30), (f"session:{session_id}", 10)):
+        for scope, limit in (("global", _env_limit("MVP_AI_DAILY_LIMIT", 30)),
+                             (f"session:{session_id}", _env_limit("MVP_AI_SESSION_DAILY_LIMIT", 10))):
             used = storage.execute(text("""
                 INSERT INTO mvp_ai_quota (day, scope, used)
                 VALUES ((now() AT TIME ZONE 'America/Bogota')::date, :scope, 1)

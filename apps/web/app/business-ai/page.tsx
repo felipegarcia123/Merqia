@@ -285,7 +285,7 @@ export default function BusinessAiPage() {
   return (
     <main className="ai-page">
       <div className="ai-heading">
-        <div className="ai-heading__identity"><span className="ai-heading__icon"><Sparkles size={28} aria-hidden="true" /></span><div><p className="ai-eyebrow">{isHorizon ? "ASESOR COMERCIAL · DATOS DE DEMOSTRACIÓN" : "ASISTENTE EXPERIMENTAL"}</p><h1>Compre Fácil AI</h1><p>{isHorizon ? "Diagnósticos basados en 60 días de datos de demostración." : "Preguntas claras sobre los datos de tu negocio."}</p></div></div>
+        <div className="ai-heading__identity"><span className="ai-heading__icon"><Sparkles size={28} aria-hidden="true" /></span><div><p className="ai-eyebrow">{isHorizon ? "ASESOR COMERCIAL · DATOS DE DEMOSTRACIÓN" : "ASISTENTE EXPERIMENTAL"}</p><h1>Merqia IA</h1><p>{isHorizon ? "Diagnósticos basados en 60 días de datos de demostración." : "Preguntas claras sobre los datos de tu negocio."}</p></div></div>
         {access === "ready" && <div className="ai-heading__actions">
           <TouchButton variant="secondary" size="md" onClick={() => void newConversation()} disabled={resetting}><Plus size={20} aria-hidden="true" />Nueva conversación</TouchButton>
           {!demoMode && !isHorizon && <TouchButton variant="ghost" size="md" onClick={() => void closeAccess()} disabled={resetting}><LogOut size={20} aria-hidden="true" />Cerrar acceso</TouchButton>}
