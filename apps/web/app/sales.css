@@ -159,7 +159,8 @@
 .pay--sheet { height: 100%; min-height: 0; }
 .pay--dock { flex: 1; }
 .pay__top { flex: none; padding: var(--sp-3) var(--sp-3) 0; }
-.pay__top .ui-display { border: 2px solid var(--mod-deep); border-radius: var(--radius-key); background: var(--mod-tint); }
+.pay__top .ui-display { border: 2px solid var(--mod-deep); border-radius: var(--radius-key); background: var(--mod-tint); color: var(--mod-deep); }
+.pay__top .ui-display__label, .pay__top .ui-display__caption { color: var(--mod-deep); }
 .pay__scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); }
 .pay__methods, .pay__cash, .pay__electronic { border: 2px solid var(--color-line); border-radius: var(--radius-key); background: var(--color-paper); padding: var(--sp-2); }
 .pay__cash, .pay__electronic { display: flex; flex-direction: column; gap: var(--sp-2); }
