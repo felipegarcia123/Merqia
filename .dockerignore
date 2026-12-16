@@ -2,6 +2,8 @@
 **/.next
 **/__pycache__
 **/.pytest_cache
+**/.venv
+demo/.runtime
 .git
 .env
 .env.*

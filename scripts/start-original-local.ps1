@@ -264,6 +264,13 @@ try {
     if ($pageStatus -ne '200' -or $productsStatus -ne '200') {
       throw "La sesión local no abrió la aplicación ($pageStatus) y los productos ($productsStatus)."
     }
+    if ((Status 'http://localhost:3001/api/v1/reports/insight-center?date_from=2026-10-12&date_to=2026-12-10' $cookieJar) -ne '404') {
+      throw 'El negocio original no está aislado de los informes simulados.'
+    }
+    $scenarioCode = & curl.exe -s -o NUL -w '%{http_code}' --max-time 12 -b $cookieJar -c $cookieJar `
+      -H 'Origin: http://localhost:3001' -H 'Content-Type: application/json' `
+      -d '{\"scenario\":\"horizonte\"}' 'http://localhost:3001/api/scenario'
+    if ($LASTEXITCODE -ne 0 -or $scenarioCode -ne '200') { throw 'No se pudo seleccionar Horizonte en la misma aplicación.' }
     $horizonReady = $false
     for ($i = 0; $i -lt 30; $i++) {
       if ((Status 'http://localhost:3001/api/v1/products' $cookieJar) -eq '200' `
@@ -281,7 +288,7 @@ try {
     Remove-Item -LiteralPath $cookieJar -ErrorAction SilentlyContinue
   }
   if (-not $NoBrowser) { Start-Process $launchUrl | Out-Null }
-  Write-Host 'Compre Fácil disponible: http://localhost:3001'
+  Write-Host 'Merqia disponible: http://localhost:3001'
   if (-not $LocalOnly) {
     Start-PrivateHttps
   }
