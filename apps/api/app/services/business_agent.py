@@ -5,6 +5,7 @@ import json
 import logging
 import re
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -530,7 +531,8 @@ class BudgetHooks(RunHooks[AgentContext]):
 
 
 async def run_business_agent(question: str, analytics: BusinessAnalyticsSource,
-                             *, model_override=None, history: list[dict[str, str]] | None = None) -> BusinessAgentResponse:
+                             *, model_override=None, history: list[dict[str, str]] | None = None,
+                             before_provider: Callable[[], None] | None = None) -> BusinessAgentResponse:
     """One bounded turn. History contains only prior user questions and final answers."""
     started = monotonic()
     empty_usage = AgentTokenUsage()
@@ -616,6 +618,8 @@ async def run_business_agent(question: str, analytics: BusinessAnalyticsSource,
     config = dict(tracing_disabled=True, trace_include_sensitive_data=False,
                   tool_execution=ToolExecutionConfig(max_function_tool_concurrency=1))
     hooks = BudgetHooks(turns, output_tokens, total_tokens)
+    if model_override is None and before_provider is not None:
+        before_provider()
     try:
         if model_override is not None:
             result = await asyncio.wait_for(Runner.run(agent, agent_input, context=context,

@@ -44,7 +44,7 @@ export function parseMoneyInput(text: string): number | null {
   if (clean.includes(",")) normalized = clean.replace(/\./g, "").replace(",", ".");
   else if (/^\d{1,3}(\.\d{3})+$/.test(clean)) normalized = clean.replace(/\./g, "");
   else normalized = clean;
-  if (!/^\d+(\.\d+)?$/.test(normalized)) return null;
+  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return null;
   const value = Number(normalized);
   return Number.isFinite(value) ? value : null;
 }

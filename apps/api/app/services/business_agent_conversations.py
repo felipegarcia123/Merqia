@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+from collections.abc import Callable
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from time import monotonic
@@ -54,10 +55,11 @@ class AgentConversationStore:
         return entry
 
     async def run(self, business_id: str, session_id: str, question: str,
-                  analytics: BusinessAnalyticsSource, *, model_override=None) -> BusinessAgentResponse:
+                  analytics: BusinessAnalyticsSource, *, model_override=None,
+                  before_provider: Callable[[], None] | None = None) -> BusinessAgentResponse:
         if os.getenv("MVP_PUBLIC_DEPLOYMENT") == "true":
             return await self._run_persistent(business_id, session_id, question, analytics,
-                                              model_override=model_override)
+                                              model_override=model_override, before_provider=before_provider)
         entry = self._entry(business_id, session_id)
         async with entry.lock:
             if entry.expires_at <= monotonic():
@@ -65,7 +67,7 @@ class AgentConversationStore:
             history = [item.copy() for item in entry.messages]
             try:
                 result = await run_business_agent(question, analytics, model_override=model_override,
-                                                  history=history)
+                                                  history=history, before_provider=before_provider)
             except (AgentProviderError, AgentLimitError):
                 if business_id != "supermercado_horizonte" or model_override is not None:
                     raise
@@ -86,7 +88,8 @@ class AgentConversationStore:
             return result
 
     async def _run_persistent(self, business_id: str, session_id: str, question: str,
-                              analytics: BusinessAnalyticsSource, *, model_override=None) -> BusinessAgentResponse:
+                              analytics: BusinessAnalyticsSource, *, model_override=None,
+                              before_provider: Callable[[], None] | None = None) -> BusinessAgentResponse:
         """Neon-backed context survives Vercel's independent function instances."""
         with SessionLocal() as storage:
             saved = storage.execute(text("""
@@ -97,7 +100,7 @@ class AgentConversationStore:
             storage.rollback()
         try:
             result = await run_business_agent(question, analytics, model_override=model_override,
-                                              history=history)
+                                              history=history, before_provider=before_provider)
         except (AgentProviderError, AgentLimitError):
             if business_id != "supermercado_horizonte" or model_override is not None:
                 raise

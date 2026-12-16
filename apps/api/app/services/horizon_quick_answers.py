@@ -375,7 +375,8 @@ def quick_answer(question: str, analytics: BusinessAnalyticsSource,
         order = ""
         if alert is not None:
             units = next((metric for metric in alert.evidence if metric.unit in ("unidades", "u", "unidad")), None)
-            order = (f"\n\nCompra sugerida para {items[0].name if items else 'el primero'}: "
+            alert_product = alert.title.removeprefix("Cobertura corta:").strip()
+            order = (f"\n\nCompra sugerida para {alert_product or 'el producto de la alerta'}: "
                      + (f"{_int(units.value)} unidades" if units else "reponer ya")
                      + (f", unos {_cop(alert.impact_cop)}." if alert.impact_cop else "."))
         return _reply("Estos productos se van a agotar primero, según lo que se vende por día:\n\n" + "\n".join(lines)
