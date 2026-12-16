@@ -69,7 +69,7 @@ for (const [name, width, height] of [
       }
       if (name === "móvil") {
         await page.getByRole("button", { name: "Menú" }).click();
-        await expect(page.getByRole("link", { name: /Comprefácil AI/ }).last()).toBeVisible();
+        await expect(page.getByRole("link", { name: /Merqia IA/ }).last()).toBeVisible();
       }
       expect(errors).toEqual([]);
     } finally {

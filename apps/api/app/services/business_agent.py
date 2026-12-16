@@ -2,8 +2,10 @@
 
 import asyncio
 import json
+import logging
 import re
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -22,9 +24,12 @@ from app.schemas.business_agent import (AgentTokenUsage, AnalyzedPeriod,
 from app.services.business_analytics import BusinessAnalyticsSource
 from app.services.business_daily_report import build_daily_commercial_report
 from app.schemas.insight_center import InsightCenter
+from app.services.horizon_quick_answers import quick_answer
 from app.services.horizon_advisor import (FIRST as HORIZON_FIRST, LAST as HORIZON_LAST,
     _range as horizon_range, _topics as horizon_topics, advise_horizon, safe_horizon_intent)
 
+
+logger = logging.getLogger(__name__)
 
 INSTRUCTIONS = """Eres el asistente analitico de un comercio. Responde en espanol claro.
 Antes de afirmar cualquier cifra, producto, proveedor o hecho comercial, consulta las herramientas.
@@ -56,7 +61,7 @@ Si solo está disponible get_synthetic_aggregate_insights, limita la respuesta a
 sin inventar nombres de productos ni ahorros.
 """
 
-HORIZON_INSTRUCTIONS = """Analizas exclusivamente los datos de demostración de Compre Fácil en español.
+HORIZON_INSTRUCTIONS = """Analizas exclusivamente los datos de demostración de Merqia en español.
 Usa get_synthetic_aggregate_insights antes de afirmar cualquier cifra. El período base es
 2026-10-12 a 2026-12-10 (60 días); para seguimientos conserva el período y tema del diálogo
 salvo que el usuario indique otro. Vuelve a consultar la herramienta en cada turno.
@@ -526,7 +531,8 @@ class BudgetHooks(RunHooks[AgentContext]):
 
 
 async def run_business_agent(question: str, analytics: BusinessAnalyticsSource,
-                             *, model_override=None, history: list[dict[str, str]] | None = None) -> BusinessAgentResponse:
+                             *, model_override=None, history: list[dict[str, str]] | None = None,
+                             before_provider: Callable[[], None] | None = None) -> BusinessAgentResponse:
     """One bounded turn. History contains only prior user questions and final answers."""
     started = monotonic()
     empty_usage = AgentTokenUsage()
@@ -543,6 +549,13 @@ async def run_business_agent(question: str, analytics: BusinessAnalyticsSource,
     except ValueError:
         return _plain_reply("La fecha no es válida. Usa DD/MM/YYYY, por ejemplo 18/10/2026.")
     if settings.commercial_horizon_enabled and model_override is None:
+        try:
+            direct = quick_answer(normalized, analytics, history or [])
+        except Exception:  # a direct answer is an optimisation: never let it break the chat
+            logger.exception("horizon_quick_answer_failed")
+            direct = None
+        if direct is not None:
+            return direct
         start, end = horizon_range(normalized, history or [])
         if end < HORIZON_FIRST or start > HORIZON_LAST:
             local = advise_horizon(normalized, analytics, history)
@@ -587,7 +600,7 @@ async def run_business_agent(question: str, analytics: BusinessAnalyticsSource,
         for item in prior:
             if item["role"] == "user":
                 safe_prior.append({"role": "user", "content": item["content"] if
-                    item["content"].startswith("Consulta de demostración de Compre Fácil.")
+                    item["content"].startswith("Consulta de demostración de Merqia.")
                     else safe_horizon_intent(item["content"], seen)})
             seen.append(item)
         safe_question = safe_horizon_intent(normalized, prior)
@@ -596,7 +609,7 @@ async def run_business_agent(question: str, analytics: BusinessAnalyticsSource,
         agent_input = [*prior, {"role": "user", "content": normalized}] if prior else normalized
     context = AgentContext(analytics=analytics, max_tool_calls=tool_limit,
                            focus_topics=horizon_topics(normalized, prior) if settings.commercial_horizon_enabled else [])
-    agent = Agent[AgentContext](name="Analista Comprefacil", instructions=HORIZON_INSTRUCTIONS if settings.commercial_horizon_enabled else INSTRUCTIONS,
+    agent = Agent[AgentContext](name="Analista Merqia", instructions=HORIZON_INSTRUCTIONS if settings.commercial_horizon_enabled else INSTRUCTIONS,
         model=model_override or settings.business_agent_model,
         tools=[get_commercial_intelligence] if real_aggregate else
               [get_synthetic_aggregate_insights] if settings.commercial_horizon_enabled else TOOLS,
@@ -605,6 +618,8 @@ async def run_business_agent(question: str, analytics: BusinessAnalyticsSource,
     config = dict(tracing_disabled=True, trace_include_sensitive_data=False,
                   tool_execution=ToolExecutionConfig(max_function_tool_concurrency=1))
     hooks = BudgetHooks(turns, output_tokens, total_tokens)
+    if model_override is None and before_provider is not None:
+        before_provider()
     try:
         if model_override is not None:
             result = await asyncio.wait_for(Runner.run(agent, agent_input, context=context,

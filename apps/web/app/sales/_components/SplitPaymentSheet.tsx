@@ -19,6 +19,8 @@ type Props = {
   accounts: BusinessAccount[];
   busy: boolean;
   close: () => void;
+  /** Why the last charge failed: the page notice is hidden behind this sheet. */
+  error?: string;
   confirm: (payments: Allocation[]) => Promise<void>;
 };
 
@@ -32,7 +34,7 @@ const KIND: Record<string, { label: string; Icon: typeof Banknote }> = {
  * Split payment (same rules and payload as before): amounts per channel must add up exactly to the total.
  * Presentation only: tap a channel row to make it active, type its amount on the keypad, "Restante" fills what is missing.
  */
-export function SplitPaymentSheet({ total, scaleTotal = 0, channels, accounts, busy, close, confirm }: Props) {
+export function SplitPaymentSheet({ total, scaleTotal = 0, channels, accounts, busy, close, confirm, error }: Props) {
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [active, setActive] = useState(channels[0]?.id ?? "");
   const [cardTypes, setCardTypes] = useState<Record<string, CardType>>({});
@@ -116,6 +118,7 @@ export function SplitPaymentSheet({ total, scaleTotal = 0, channels, accounts, b
         </div>
         </div>
         {mixedFiscal && <InlineMessage tone="warning">Esta combinación de pagos requerirá revisión antes de emitir la factura electrónica.</InlineMessage>}
+        {error && <InlineMessage tone="danger">{error}</InlineMessage>}
         <div className="split__actions">
           <TouchButton variant="secondary" size="lg" onClick={close} disabled={busy}>Volver</TouchButton>
           <TouchButton size="lg" loading={busy} disabled={!valid} onClick={submit}>Confirmar pago</TouchButton>

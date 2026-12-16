@@ -443,6 +443,7 @@ export default function SalesPage() {
       cajaOpen={cajaOpen} busy={busy} canCharge={canCharge} hasItems={itemCount > 0} granelInCash={granelInCash}
       granelTotal={granelTotal} granelSettlement={granelSettlement} onGranelSettlement={value => void changeGranelSettlement(value)} posTotal={posTotal} scaleOnly={scaleOnly}
       onCharge={() => void charge()} onSplit={() => setSplitOpen(true)}
+      chargeError={variant === "sheet" && notice?.tone === "danger" ? notice.text : undefined}
     />
   );
 
@@ -515,7 +516,7 @@ export default function SalesPage() {
       {!wide && (
         <div className="sale__dock">
           <Display size="figure" label={consumptionActive ? "Costo total" : "Total"} value={money.format(total)} caption={`${itemCount} ${itemCount === 1 ? "producto" : "productos"}`} tickKey={total} live />
-          <TouchButton size="cta" module={consumptionActive ? "caja" : "ventas"} disabled={!itemCount || busy} onClick={() => consumptionActive ? setConsumptionConfirmOpen(true) : setPayOpen(true)}>{consumptionActive ? "Registrar consumo interno" : "COBRAR"}</TouchButton>
+          <TouchButton size="cta" module={consumptionActive ? "caja" : "ventas"} disabled={!itemCount || busy} onClick={() => { if (consumptionActive) { setConsumptionConfirmOpen(true); return; } setNotice(null); setPayOpen(true); }}>{consumptionActive ? "Registrar consumo interno" : "COBRAR"}</TouchButton>
         </div>
       )}
       <Sheet open={payOpen} title="Cobrar" persistent wide side={wide} module="ventas" onClose={() => setPayOpen(false)}>{payOpen && !consumptionActive && panel("sheet")}</Sheet>
@@ -530,7 +531,7 @@ export default function SalesPage() {
         update={async () => { throw new Error("La edición de productos se realiza desde Inventario."); }}
       />
 
-      {splitOpen && active && <SplitPaymentSheet total={posTotal} scaleTotal={scaleTotal} channels={channels} accounts={accounts} busy={busy} close={() => setSplitOpen(false)} confirm={chargeMixed} />}
+      {splitOpen && active && <SplitPaymentSheet error={notice?.tone === "danger" ? notice.text : undefined} total={posTotal} scaleTotal={scaleTotal} channels={channels} accounts={accounts} busy={busy} close={() => setSplitOpen(false)} confirm={chargeMixed} />}
       {manualOpen && (
         <ManualItemSheet
           busy={busy} close={() => setManualOpen(false)}

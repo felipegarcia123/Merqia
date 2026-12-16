@@ -30,3 +30,21 @@ export const DEFAULT_ERROR = "Ocurrió un error";
 export function errorText(error: unknown, fallback: string = DEFAULT_ERROR): string {
   return error instanceof Error ? error.message : fallback;
 }
+
+/**
+ * Money typed by a person in Colombia ("1.500", "$ 12.000", "1.500,50", "1500") → number, or null if it is not a
+ * valid amount. A dot is a thousands separator when it groups exactly three digits ("1.500" = 1500); otherwise it is
+ * a decimal point, so values prefilled from the API ("1500.00") keep working. A comma is always the decimal mark.
+ * Needed because `<input type="number">` reads "1.500" as 1,5.
+ */
+export function parseMoneyInput(text: string): number | null {
+  const clean = text.replace(/[$\s ]/g, "");
+  if (!clean) return null;
+  let normalized: string;
+  if (clean.includes(",")) normalized = clean.replace(/\./g, "").replace(",", ".");
+  else if (/^\d{1,3}(\.\d{3})+$/.test(clean)) normalized = clean.replace(/\./g, "");
+  else normalized = clean;
+  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return null;
+  const value = Number(normalized);
+  return Number.isFinite(value) ? value : null;
+}

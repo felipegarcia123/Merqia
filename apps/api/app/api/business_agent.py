@@ -28,14 +28,38 @@ router = APIRouter(prefix="/agent", tags=["experimental-business-agent"])
 logger = logging.getLogger(__name__)
 
 
+def _env_limit(name: str, default: int) -> int:
+    """Daily AI cap from the environment (raise it for a live demo without a deploy); bad values keep the default."""
+    try:
+        value = int(os.getenv(name, ""))
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
 def reserve_public_mvp_ai_call(session_id: str | None) -> None:
-    """Persistent atomic daily cap for the public demo, shared by all Vercel instances."""
+    """Persistent cap for paid model calls, shared by all Vercel instances."""
     if os.getenv("MVP_PUBLIC_DEPLOYMENT") != "true":
         return
     if not session_id:
         raise HTTPException(401, "Sesión requerida")
+    _reserve_public_quota((("global", _env_limit("MVP_AI_DAILY_LIMIT", 30)),
+                           (f"session:{session_id}", _env_limit("MVP_AI_SESSION_DAILY_LIMIT", 10))))
+
+
+def reserve_public_mvp_ai_request(session_id: str | None) -> None:
+    """Bound local and model reads against the public Neon database."""
+    if os.getenv("MVP_PUBLIC_DEPLOYMENT") != "true":
+        return
+    if not session_id:
+        raise HTTPException(401, "Sesión requerida")
+    _reserve_public_quota((("request:global", _env_limit("MVP_AI_REQUEST_DAILY_LIMIT", 300)),
+                           (f"request:session:{session_id}", _env_limit("MVP_AI_REQUEST_SESSION_DAILY_LIMIT", 100))))
+
+
+def _reserve_public_quota(scopes: tuple[tuple[str, int], ...]) -> None:
     with SessionLocal() as storage:
-        for scope, limit in (("global", 30), (f"session:{session_id}", 10)):
+        for scope, limit in scopes:
             used = storage.execute(text("""
                 INSERT INTO mvp_ai_quota (day, scope, used)
                 VALUES ((now() AT TIME ZONE 'America/Bogota')::date, :scope, 1)
@@ -126,23 +150,38 @@ async def horizon_chat(body: BusinessAgentRequest,
         raise HTTPException(404, "No disponible")
     if x_conversation_session is not None and not re.fullmatch(r"[a-f0-9]{64}", x_conversation_session):
         raise HTTPException(400, "Sesion de conversacion invalida")
-    reserve_public_mvp_ai_call(x_conversation_session)
+    reserve_public_mvp_ai_request(x_conversation_session)
     db.execute(text("SET TRANSACTION READ ONLY"))
     analytics = PosBusinessAnalytics(db)
+    before_provider = lambda: reserve_public_mvp_ai_call(x_conversation_session)
     try:
         if x_conversation_session:
             return await conversations.run("supermercado_horizonte", x_conversation_session,
-                                           body.question.strip(), analytics)
-        return await run_business_agent(body.question.strip(), analytics)
+                                           body.question.strip(), analytics,
+                                           before_provider=before_provider)
+        return await run_business_agent(body.question.strip(), analytics,
+                                        before_provider=before_provider)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+    except HTTPException as exc:
+        if exc.status_code != 429:
+            raise
+        logger.warning("horizon_agent_fallback reason=daily_quota")
+        return _local_horizon_answer(body.question.strip(), analytics,
+            "Se alcanzó el límite diario del modelo externo; esta respuesta se calculó localmente.")
     except (AgentProviderError, AgentLimitError) as exc:
         logger.warning("horizon_agent_fallback reason=%s", type(exc).__name__)
-        from app.services.horizon_advisor import advise_horizon
-        local = advise_horizon(body.question.strip(), analytics)
-        local.model_mode = "local_fallback"
-        local.limitations.append("El modelo externo no estuvo disponible; esta respuesta se calculó localmente.")
-        return local
+        return _local_horizon_answer(body.question.strip(), analytics,
+            "El modelo externo no estuvo disponible; esta respuesta se calculó localmente.")
+
+
+def _local_horizon_answer(question: str, analytics: BusinessAnalyticsSource,
+                          reason: str) -> BusinessAgentResponse:
+    from app.services.horizon_advisor import advise_horizon
+    local = advise_horizon(question, analytics)
+    local.model_mode = "local_fallback"
+    local.limitations.append(reason)
+    return local
 
 
 @router.post("/chat", response_model=BusinessAgentResponse)
